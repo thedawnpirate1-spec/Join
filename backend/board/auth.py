@@ -10,6 +10,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
+from .demo import refresh_guest_board
 from .models import Contact
 
 
@@ -38,8 +39,11 @@ class SessionView(APIView):
         return Response({"name": request.session.get("display_name")}, headers={"Cache-Control": "no-store"})
 
     def post(self, request, operation):
+        # Consume optional JSON even for guest login and logout. CGI closes
+        # the connection early if the request body is still in the input pipe.
+        data = request.data
         if operation == "signup":
-            form = Registration(data=request.data)
+            form = Registration(data=data)
             form.is_valid(raise_exception=True)
             data = form.validated_data
             email = data["email"].lower()
@@ -56,10 +60,11 @@ class SessionView(APIView):
             get_token(request)
             return Response(status=204)
         if operation == "guest":
+            refresh_guest_board()
             logout(request)
             name, workspace = "Guest", "demo"
         elif operation == "login":
-            form = Credentials(data=request.data)
+            form = Credentials(data=data)
             form.is_valid(raise_exception=True)
             data = form.validated_data
             user = authenticate(request, username=data["email"].lower(), password=data["password"])

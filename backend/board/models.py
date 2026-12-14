@@ -39,3 +39,9 @@ class Subtask(BoardRow):
     task = models.ForeignKey(Task, on_delete=models.CASCADE)
     title = models.CharField(max_length=255)
     done = models.BooleanField(default=False)
+
+class DemoWindow(models.Model):
+    """One persistent timestamp for the shared guest workspace."""
+
+    workspace = models.CharField(max_length=64, primary_key=True)
+    started_at = models.DateTimeField()
