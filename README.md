@@ -1,59 +1,47 @@
 # Join
 
-This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 22.0.0.
+Join is a collaborative Kanban board built as an Angular team project. This branch connects the client to a Django REST Framework API backed by SQLite. Guests share a seeded demo board. All registered users share a separate board and address book, including names and email addresses.
 
-## Development server
+## Local development
 
-To start a local development server, run:
+Use Node.js 24 and Python 3.14. Run these commands from the repository root in PowerShell.
 
-```bash
-ng serve
+```powershell
+python -m venv .venv
+.venv/Scripts/python -m pip install -r backend/requirements.txt
+$env:JOIN_LOCAL = "1"
+.venv/Scripts/python backend/manage.py migrate
+.venv/Scripts/python backend/manage.py runserver 127.0.0.1:8000
 ```
 
-Once the server is running, open your browser and navigate to `http://localhost:4200/`. The application will automatically reload whenever you modify any of the source files.
+Open another terminal and run the client.
 
-## Code scaffolding
-
-Angular CLI includes powerful code scaffolding tools. To generate a new component, run:
-
-```bash
-ng generate component component-name
+```sh
+npm ci
+npm start
 ```
 
-For a complete list of available schematics (such as `components`, `directives`, or `pipes`), run:
+Open http://localhost:4200/ and select Guest log in. Angular proxies /api/join/ to Django. On Linux and macOS use .venv/bin/python and export JOIN_LOCAL=1 in the backend shell.
 
-```bash
-ng generate --help
+## Verification
+
+```powershell
+$env:JOIN_LOCAL = "1"
+.venv/Scripts/python backend/manage.py test board
+.venv/Scripts/python backend/manage.py makemigrations --check --dry-run
+npx vitest run
+npm run build -- --base-href /join/
 ```
 
-## Building
+## Hosting under /join/
 
-To build the project run:
+Serve the contents of dist/Join/browser/ at /join/ with a fallback to /join/index.html for Angular routes. Keep the backend outside the web root. Install backend/requirements.txt in a virtual environment. Leave JOIN_LOCAL unset and configure the service environment before running migrations.
 
-```bash
-ng build
-```
+- JOIN_SECRET_KEY holds a persistent random secret.
+- JOIN_DATABASE points to a persistent SQLite file in a writable directory with regular backups.
+- JOIN_HOSTS contains comma-separated hostnames.
+- JOIN_HTTPS_ORIGINS contains the corresponding HTTPS origins, including the scheme.
 
-This will compile your project and store the build artifacts in the `dist/` directory. By default, the production build optimizes your application for performance and speed.
+Run python manage.py migrate from backend/ and supervise python -m waitress --listen=127.0.0.1:8000 board.wsgi:application from that directory. Forward /api/join/ over the same HTTPS host before the SPA fallback, preserving the Host header and request path. An anonymous GET to /api/join/auth/session/ should return JSON with a null name.
 
-## Running unit tests
-
-To execute unit tests with the [Vitest](https://vitest.dev/) test runner, use the following command:
-
-```bash
-ng test
-```
-
-## Running end-to-end tests
-
-For end-to-end (e2e) testing, run:
-
-```bash
-ng e2e
-```
-
-Angular CLI does not come with an end-to-end testing framework by default. You can choose one that suits your needs.
-
-## Additional Resources
-
-For more information on using the Angular CLI, including detailed command references, visit the [Angular CLI Overview and Command Reference](https://angular.dev/tools/cli) page.
+The initial migration creates the schema and the second seeds the guest board. Existing Supabase accounts and records require a separate migration.
