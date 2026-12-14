@@ -1,7 +1,7 @@
 from rest_framework import serializers, viewsets
 from rest_framework.exceptions import PermissionDenied
 
-from .models import Contact
+from .models import Contact, Task, Subtask
 
 
 class ContactSerializer(serializers.ModelSerializer):
@@ -9,6 +9,30 @@ class ContactSerializer(serializers.ModelSerializer):
         model = Contact
         exclude = ["workspace"]
         read_only_fields = ["color_index"]
+
+
+class TaskSerializer(serializers.ModelSerializer):
+    contact_ids = serializers.PrimaryKeyRelatedField(source="contacts", many=True, queryset=Contact.objects.none(), required=False)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["contact_ids"].child_relation.queryset = Contact.objects.filter(workspace=self.context["request"].session["workspace"])
+
+    class Meta:
+        model = Task
+        exclude = ["workspace", "contacts"]
+
+
+class SubtaskSerializer(serializers.ModelSerializer):
+    task_id = serializers.PrimaryKeyRelatedField(source="task", queryset=Task.objects.none())
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["task_id"].queryset = Task.objects.filter(workspace=self.context["request"].session["workspace"])
+
+    class Meta:
+        model = Subtask
+        exclude = ["workspace", "task"]
 
 
 class BoardView(viewsets.ModelViewSet):
@@ -26,3 +50,16 @@ class BoardView(viewsets.ModelViewSet):
 
 class Contacts(BoardView):
     serializer_class = ContactSerializer
+
+
+class Tasks(BoardView):
+    serializer_class = TaskSerializer
+
+class Subtasks(BoardView):
+    serializer_class = SubtaskSerializer
+
+    def get_queryset(self):
+        rows = super().get_queryset()
+        if task_id := self.request.query_params.get("task_id"):
+            return rows.filter(task_id=serializers.UUIDField().run_validation(task_id))
+        return rows
