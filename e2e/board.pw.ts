@@ -21,6 +21,7 @@ async function saveTask(page: Page, title: string) {
 
 test('guest saves a card and sees it after a reload', async ({ page }) => {
   await page.goto('/join/');
+  await expect(page.getByText(/After 24 hours/)).toBeVisible();
   await page.getByRole('button', { name: 'Guest Log in' }).click();
   await saveTask(page, 'Check guest persistence');
 });
@@ -41,4 +42,14 @@ test('member signs up, logs in and saves a card on the separate board', async ({
   await page.getByRole('button', { name: 'Log in', exact: true }).click();
   await saveTask(page, 'Check member persistence');
   await expect(page.getByText('Plan the portfolio relaunch')).toHaveCount(0);
+});
+
+test('mobile guest sees the reset notice and can open the demo board', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/join/');
+  await expect(page.getByText(/After 24 hours/)).toBeVisible();
+  await page.getByRole('button', { name: 'Guest Log in' }).click();
+  await expect(page).toHaveURL(/\/summary$/);
+  await page.getByRole('link', { name: /Board/i }).click();
+  await expect(page.getByText('Plan the portfolio relaunch')).toBeVisible();
 });

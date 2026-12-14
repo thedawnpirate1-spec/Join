@@ -137,7 +137,11 @@
 }
 
 .login-input {
-  @include forms.text-field($font-size: 20px, $padding: 0 48px 0 20px, $focus-color: var(--color-divider));
+  @include forms.text-field(
+    $font-size: 20px,
+    $padding: 0 48px 0 20px,
+    $focus-color: var(--color-divider)
+  );
   @include forms.input-error-border;
   height: 100%;
   font-family: inherit;
@@ -464,4 +468,13 @@
       transform: translate(0, 0) scale(1);
     }
   }
+}
+
+.guest-notice {
+  max-width: 42ch;
+  margin: 16px auto 0;
+  color: #465469;
+  font-size: 14px;
+  line-height: 1.4;
+  text-align: center;
 }

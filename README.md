@@ -2,6 +2,10 @@
 
 Join is a collaborative Kanban board built as an Angular team project. This branch connects the client to a Django REST Framework API backed by SQLite. Guests share a seeded demo board. All registered users share a separate board and address book, including names and email addresses.
 
+## Guest demo
+
+The first guest login starts a 24-hour window without deleting existing data. The first guest login at or after the deadline restores the three example tasks, their subtasks and Alex�s contact. Logins inside the window do not extend it. A reset affects all guests, including open tabs. Reload the board if a card has disappeared. Only use sample data. Member accounts and their shared team board are separate.
+
 ## Local development
 
 Use Node.js 24 and Python 3.14. Run these commands from the repository root in PowerShell.
@@ -21,7 +25,7 @@ npm ci
 npm start
 ```
 
-Open http://localhost:4200/ and select Guest log in. Angular proxies /api/join/ to Django. On Linux and macOS use .venv/bin/python and export JOIN_LOCAL=1 in the backend shell.
+Open http://localhost:4200/join/ and select Guest log in. Angular proxies /api/join/ to Django. On Linux and macOS use .venv/bin/python and export JOIN_LOCAL=1 in the backend shell.
 
 ## Verification
 
@@ -32,6 +36,8 @@ $env:JOIN_LOCAL = "1"
 npx vitest run
 npm run build -- --base-href /join/
 ```
+
+Activate the Python environment in the test shell so that `python` resolves to the interpreter with Django installed. After building, run `npx playwright install chromium --only-shell` once and `npm run test:e2e`. Playwright starts an isolated Django server on 127.0.0.1:8766 with an in-memory SQLite database. It serves the production bundle at /join/ and never needs production credentials.
 
 ## Hosting under /join/
 
