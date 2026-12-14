@@ -53,6 +53,7 @@
           <div
             class="task-wrapper"
             cdkDrag
+            [cdkDragDisabled]="savingOrder"
             [cdkDragStartDelay]="{ touch: 500, mouse: 0 }"
             [class.hidden]="!matchesSearch(task)"
             (cdkDragStarted)="onDragStarted()"
@@ -89,6 +90,7 @@
           <div
             class="task-wrapper"
             cdkDrag
+            [cdkDragDisabled]="savingOrder"
             [cdkDragStartDelay]="{ touch: 500, mouse: 0 }"
             [class.hidden]="!matchesSearch(task)"
             (cdkDragStarted)="onDragStarted()"
@@ -125,6 +127,7 @@
           <div
             class="task-wrapper"
             cdkDrag
+            [cdkDragDisabled]="savingOrder"
             [cdkDragStartDelay]="{ touch: 500, mouse: 0 }"
             [class.hidden]="!matchesSearch(task)"
             (cdkDragStarted)="onDragStarted()"
@@ -161,6 +164,7 @@
           <div
             class="task-wrapper"
             cdkDrag
+            [cdkDragDisabled]="savingOrder"
             [cdkDragStartDelay]="{ touch: 500, mouse: 0 }"
             [class.hidden]="!matchesSearch(task)"
             (cdkDragStarted)="onDragStarted()"
