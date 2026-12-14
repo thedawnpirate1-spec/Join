@@ -16,4 +16,3 @@ def seed_demo(apps, schema_editor):
 class Migration(migrations.Migration):
     dependencies = [("board", "0001_initial")]
     operations = [migrations.RunPython(seed_demo, migrations.RunPython.noop)]
-

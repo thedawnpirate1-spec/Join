@@ -6,7 +6,6 @@ import { Contact } from '../models/contact.model';
 /** Manages CRUD operations for tasks with a stale-while-revalidate in-memory cache. */
 @Injectable({ providedIn: 'root' })
 export class TaskService {
-
   private tasksCache: Task[] | null = null;
 
   /**
@@ -106,7 +105,7 @@ export class TaskService {
   /** Updates a task and keeps the in-memory cache in sync. */
   async updateTask(id: string, changes: Partial<NewTask>): Promise<Task> {
     const data = await api<Task>('tasks/' + id + '/', 'PATCH', changes);
-    
+
     const updatedTask = data as Task;
     if (this.tasksCache) {
       const idx = this.tasksCache.findIndex((t) => t.id === id);
@@ -171,7 +170,7 @@ export class TaskService {
     if (!task || !task.contact_ids || !task.contact_ids.length) return [];
 
     const contacts = await api<Contact[]>('contacts/');
-    return contacts.filter(contact => task.contact_ids?.includes(contact.id));
+    return contacts.filter((contact) => task.contact_ids?.includes(contact.id));
   }
 
   /** Replaces the set of contacts assigned to a task and keeps the in-memory cache in sync. */

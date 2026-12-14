@@ -10,12 +10,19 @@ export class AuthService {
   private name = signal<string | null>(null);
   readonly isLoggedIn = computed(() => this.name() !== null);
   readonly userName = computed(() => this.name() ?? 'Guest User');
-  readonly userInitials = computed(() => this.userName().split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase());
+  readonly userInitials = computed(() =>
+    this.userName()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((part) => part[0])
+      .join('')
+      .toUpperCase(),
+  );
   readonly ready = this.restore();
 
   private async restore() {
     try {
-      this.name.set((await api<{name: string | null}>('auth/session/')).name);
+      this.name.set((await api<{ name: string | null }>('auth/session/')).name);
     } catch {
       this.name.set(null);
     }
@@ -32,7 +39,7 @@ export class AuthService {
   private async startSession(kind: string, body?: unknown) {
     await this.ready;
     await api('auth/session/');
-    const session = await api<{name: string}>(`auth/${kind}/`, 'POST', body);
+    const session = await api<{ name: string }>(`auth/${kind}/`, 'POST', body);
     this.clearCaches();
     this.name.set(session.name);
   }

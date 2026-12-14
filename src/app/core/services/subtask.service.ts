@@ -5,7 +5,6 @@ import { Subtask, NewSubtask } from '../models/subtask.model';
 /** Manages CRUD operations for subtasks and notifies listeners when a task's subtasks change. */
 @Injectable({ providedIn: 'root' })
 export class SubtaskService {
-
   /** Emits the parent task id whenever a subtask is added, updated, or deleted. */
   subtasksChanged = new EventEmitter<string>();
 

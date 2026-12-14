@@ -39,4 +39,3 @@ class Subtask(BoardRow):
     task = models.ForeignKey(Task, on_delete=models.CASCADE)
     title = models.CharField(max_length=255)
     done = models.BooleanField(default=False)
-

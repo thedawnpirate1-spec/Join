@@ -69,8 +69,12 @@ export class Board implements OnInit {
   /** Handles a task being dropped on a column: updates local arrays, then persists the new order. */
   async onTaskDropped(event: CdkDragDrop<Task[]>, newStatus: TaskStatus) {
     if (this.savingOrder || this.isNoOpReorder(event)) return;
-    const previous = [...this.todoTasks, ...this.inProgressTasks, ...this.awaitFeedbackTasks, ...this.doneTasks]
-      .map(task => ({ ...task }));
+    const previous = [
+      ...this.todoTasks,
+      ...this.inProgressTasks,
+      ...this.awaitFeedbackTasks,
+      ...this.doneTasks,
+    ].map((task) => ({ ...task }));
     this.savingOrder = true;
 
     this.applyDropToArrays(event, newStatus);

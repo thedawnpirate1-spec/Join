@@ -37,12 +37,8 @@
                 "input": "public"
               }
             ],
-            "styles": [
-              "src/styles.scss"
-            ],
-            "externalDependencies": [
-              "Assets/*"
-            ]
+            "styles": ["src/styles.scss"],
+            "externalDependencies": ["Assets/*"]
           },
           "configurations": {
             "production": {

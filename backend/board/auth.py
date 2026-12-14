@@ -71,4 +71,3 @@ class SessionView(APIView):
             raise NotFound()
         request.session.update({"workspace": workspace, "display_name": name})
         return Response({"name": name})
-

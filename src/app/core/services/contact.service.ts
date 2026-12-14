@@ -5,7 +5,6 @@ import { Contact, NewContact } from '../models/contact.model';
 /** Manages CRUD operations for contacts with a stale-while-revalidate in-memory cache. */
 @Injectable({ providedIn: 'root' })
 export class ContactService {
-
   private contactsCache: Contact[] | null = null;
 
   /**
