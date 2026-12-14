@@ -93,28 +93,26 @@ export class Login implements OnDestroy {
   }
 
   /**
-   * Performs authentication using predefined guest credentials.
+   * Performs authentication for the shared demo board.
    */
   async onGuestLogin(): Promise<void> {
     this.emailError.set('');
     this.passwordError.set('');
     this.loginFailed.set(false);
 
-    this.email = 'guest@guest.com';
-    this.password = '123456';
-
-    await this.performLogin('Guest login failed. Please try again.');
+    await this.performLogin('Guest login failed. Please try again.', true);
   }
 
   /**
    * Authenticates with the current email/password and navigates to the summary page,
    * showing `failureMessage` (or a rate-limit message) if authentication fails.
    */
-  private async performLogin(failureMessage: string): Promise<void> {
+  private async performLogin(failureMessage: string, guest = false): Promise<void> {
     this.isLoading.set(true);
 
     try {
-      await this.authService.login(this.email.trim(), this.password);
+      if (guest) await this.authService.guestLogin();
+      else await this.authService.login(this.email.trim(), this.password);
       sessionStorage.setItem('justLoggedIn', 'true');
       await this.router.navigateByUrl('/summary');
     } catch (error: any) {

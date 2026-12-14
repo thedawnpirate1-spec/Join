@@ -86,8 +86,8 @@
       <h2>5. Storage of Data</h2>
 
       <p>
-        Data entered into Join may be stored using
-        <strong>Supabase</strong>. The data remains stored until it is deleted by the user, removed
+        Join stores tasks and contacts in
+        its own database. Guests share a demo board. Registered users share a separate team board and contact directory. The data remains stored until it is deleted by the user, removed
         by the project team or the project database is reset.
       </p>
 
@@ -110,7 +110,7 @@
       <h2>7. Cookies and Local Storage</h2>
 
       <p>
-        Join may use browser storage technologies such as local storage or session storage to save
+        Join uses session and CSRF cookies. It may also use browser storage technologies such as local storage or session storage to save
         login information, user preferences or application data.
       </p>
 
