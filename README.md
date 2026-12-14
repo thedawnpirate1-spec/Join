@@ -51,3 +51,11 @@ Serve the contents of dist/Join/browser/ at /join/ with a fallback to /join/inde
 Run python manage.py migrate from backend/ and supervise python -m waitress --listen=127.0.0.1:8000 board.wsgi:application from that directory. Forward /api/join/ over the same HTTPS host before the SPA fallback, preserving the Host header and request path. An anonymous GET to /api/join/auth/session/ should return JSON with a null name.
 
 The initial migration creates the schema and the second seeds the guest board. Existing Supabase accounts and records require a separate migration.
+
+## Existing Hetzner CGI installation
+
+The [CGI entry point](deploy/join.cgi) is specific to the portfolio host. For another installation, change the allowed hosts and trusted HTTPS origins before deployment. Keep the application package in ~/join-sprint1/board and the vendor libraries, original installation and persistent state in ~/join-private outside the document root. Do not copy a seed database over live state.
+
+The CGI process backs up an existing SQLite installation before adding the demo clock. Its first request checks the schema under a file lock when an upgrade is needed. The backup must pass SQLite quick_check before the migration can proceed. To roll back the application, switch back to the previous document root. The new table is additive. Do not restore an old snapshot over newer work.
+
+Run `python backend/check_concurrent_guests.py` to test simultaneous logins. On Linux this also checks the upgrade and the snapshot against a disposable database.

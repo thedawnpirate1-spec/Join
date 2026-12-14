@@ -22,6 +22,12 @@ SESSION_COOKIE_PATH = "/api/join/"
 SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = not DEBUG
 TIME_ZONE = "Europe/Berlin"
 USE_TZ = True
+if os.getenv("JOIN_CACHE"):
+    # CGI starts a new process per request. Share throttle counters across processes.
+    CACHES = {"default": {
+        "BACKEND": "django.core.cache.backends.filebased.FileBasedCache",
+        "LOCATION": os.environ["JOIN_CACHE"],
+    }}
 REST_FRAMEWORK = {"DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
                   "DEFAULT_AUTHENTICATION_CLASSES": ["rest_framework.authentication.SessionAuthentication"],
                   "DEFAULT_THROTTLE_RATES": {"join_auth": "60/hour"}}
