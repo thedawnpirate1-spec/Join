@@ -1,5 +1,7 @@
 """Exercise simultaneous guest logins against a real, disposable SQLite file."""
 import os
+import sqlite3
+from contextlib import closing
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from pathlib import Path
@@ -21,8 +23,20 @@ def main():
         )
         django.setup()
         from board.models import DemoWindow, Task
+        from board.upgrade_demo import prepare_demo
 
         call_command("migrate", interactive=False, verbosity=0)
+        if os.name == "posix":
+            # The Linux CGI host upgrades a populated installation with no shell access.
+            call_command("migrate", "board", "0002_demo", interactive=False, verbosity=0)
+            member = Task.objects.create(workspace="members", title="Before upgrade", priority="low")
+            prepare_demo(os.environ["JOIN_DATABASE"])
+            prepare_demo(os.environ["JOIN_DATABASE"])
+            member.refresh_from_db()
+            with closing(sqlite3.connect(Path(tmp) / "before-demo-0003.sqlite3")) as backup:
+                row = backup.execute("SELECT title FROM board_task WHERE workspace='members'").fetchone()
+                if row != ("Before upgrade",):
+                    raise AssertionError("Missing member data in the pre-upgrade backup")
         DemoWindow.objects.create(workspace="demo", started_at=timezone.now() - timedelta(days=2))
         initial_ids = set(Task.objects.values_list("pk", flat=True))
         barrier = Barrier(2, timeout=10)
