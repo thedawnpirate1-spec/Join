@@ -134,3 +134,62 @@ test('two members switch boards, reset a password and remove only one account', 
   await expect(page.getByText('First private task')).toBeVisible();
   await expect(page.getByText('Second private task')).toHaveCount(0);
 });
+
+test('team invitation opens a shared board without changing the private tab', async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(75000);
+  const first = 'studio-' + Date.now() + '@example.com';
+  const second = 'artist-' + Date.now() + '@example.com';
+  const password = 'Join-Studio-123';
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const artist = await context.newPage();
+  const failures: string[] = [];
+  for (const tab of [artist, page])
+    tab.on('response', (response) => {
+      if (response.status() >= 500) failures.push(response.url());
+    });
+  const workspaces = (p: Page) => p.getByRole('link', { name: 'Workspaces' });
+  await register(artist, second, password);
+  await register(page, first, password);
+  await login(page, first, password);
+  await workspaces(page).click();
+  await page.getByLabel('Team name').fill('Studio North');
+  await page.getByRole('button', { name: 'Create team' }).click();
+  await page.getByLabel('Invite by email').fill(second);
+  await page.getByRole('button', { name: 'Send invitation' }).click();
+  await expect(page.getByText(/Invitation sent/)).toBeVisible();
+  await page.getByRole('button', { name: 'Open team board' }).click();
+  await saveTask(page, 'Shared studio task');
+
+  const letter = await artist.request.get('/test-inbox/', { params: { email: second } });
+  await artist.goto((await letter.json()).url);
+  await expect(artist).toHaveURL(/\/login$/);
+  await artist.getByPlaceholder('Email').fill(second);
+  await artist.getByPlaceholder('Password', { exact: true }).fill(password);
+  await artist.getByRole('button', { name: 'Log in', exact: true }).click();
+  await expect(artist.getByText(/invited you/)).toBeVisible();
+  await expect(artist.getByText('Studio North', { exact: true })).toBeVisible();
+  await artist.getByRole('button', { name: 'Join team' }).click();
+  await expect(artist).toHaveURL(/\/summary$/);
+  await artist.getByRole('link', { name: /Board/i }).click();
+  await expect(artist.getByText('Shared studio task')).toBeVisible();
+  const privateTab = await artist.context().newPage();
+  await privateTab.goto('/join/board');
+  await expect(workspaces(privateTab)).toContainText('Private board');
+  await expect(privateTab.getByText('Shared studio task')).toHaveCount(0);
+  await artist.reload();
+  await expect(artist.getByText('Shared studio task')).toBeVisible();
+  await workspaces(artist).click();
+  await artist.getByRole('button', { name: 'Manage' }).click();
+  await expect(artist.getByLabel('Invite by email')).toHaveCount(0);
+  await artist.getByRole('button', { name: 'Leave team' }).click();
+  await artist.getByRole('button', { name: 'Confirm exit' }).click();
+  await expect(artist.getByText('You left the team.')).toBeVisible();
+  await expect(artist.getByRole('button', { name: 'Open team board' })).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByText('Shared studio task')).toBeVisible();
+  await context.close();
+  expect(failures).toEqual([]);
+});

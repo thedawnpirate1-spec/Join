@@ -1,6 +1,7 @@
 """Run the built Angular app and Django API on an isolated loopback origin."""
 import os
 import sys
+from tempfile import TemporaryDirectory
 from pathlib import Path
 from django.core.servers.basehttp import ThreadedWSGIServer, WSGIRequestHandler
 
@@ -15,7 +16,9 @@ web = root / "dist" / "Join" / "browser"
 if not (web / "index.html").is_file():
     raise RuntimeError("Run npm run build first")
 sys.path.insert(0, str(root / "backend"))
-os.environ.update(DJANGO_SETTINGS_MODULE="board.settings", JOIN_DATABASE="file:join_e2e?mode=memory&cache=shared",
+# File-backed SQLite uses the same lock timeout as normal Join installations.
+sandbox = TemporaryDirectory(prefix="join-e2e-")
+os.environ.update(DJANGO_SETTINGS_MODULE="board.settings", JOIN_DATABASE=str(Path(sandbox.name) / "test.sqlite3"),
                   JOIN_LOCAL="1", JOIN_HOSTS="127.0.0.1")
 os.environ["JOIN_PUBLIC_URL"] = "http://127.0.0.1:8766/join"
 django.setup()
@@ -42,7 +45,6 @@ def frontend(request, path):
 
 urlpatterns.append(re_path(r"^join/(?P<path>.*)$", frontend))
 call_command("migrate", interactive=False, verbosity=0)
-# Django keeps the shared memory database alive for the lifetime of this process.
 with ThreadedWSGIServer(("127.0.0.1", 8766), WSGIRequestHandler) as server:
     server.set_app(get_wsgi_application())
     server.serve_forever()
