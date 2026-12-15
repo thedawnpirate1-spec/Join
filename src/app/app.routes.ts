@@ -5,6 +5,10 @@ import { authGuard } from './core/services/auth.guard';
 
 /** Top-level route table; all pages except login/signup/help/legal require authentication. */
 export const routes: Routes = [
+  ...['forgot', 'reset', 'verify'].map((path) => ({
+    path,
+    loadComponent: () => import('./account/account').then((m) => m.Account),
+  })),
   {
     path: 'profile',
     loadComponent: () => import('./account/account').then((m) => m.Account),

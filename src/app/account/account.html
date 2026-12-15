@@ -53,5 +53,61 @@
       </form>
     }
   }
+  @if (mode !== 'profile') {
+    <a routerLink="/login">Back to login</a>
+    <h1>
+      {{
+        mode === 'forgot'
+          ? 'Forgot password?'
+          : mode === 'verify'
+            ? 'Confirm email'
+            : 'Reset password'
+      }}
+    </h1>
+    @if (!completed()) {
+      @if (mode === 'forgot') {
+        <form #forgot="ngForm" (ngSubmit)="submit('forgot')">
+          <label
+            >Email<input
+              type="email"
+              name="email"
+              autocomplete="email"
+              [(ngModel)]="email"
+              maxlength="150"
+              required
+              email
+          /></label>
+          <button [disabled]="busy() || forgot.invalid">Send reset link</button>
+        </form>
+      } @else {
+        <form (ngSubmit)="submit(mode!)">
+          <label
+            >New password (at least 10 characters)<input
+              type="password"
+              name="password"
+              autocomplete="new-password"
+              maxlength="256"
+              [(ngModel)]="password"
+              required
+          /></label>
+          <label
+            >Confirm password<input
+              type="password"
+              name="confirmation"
+              autocomplete="new-password"
+              [(ngModel)]="confirmation"
+              required
+          /></label>
+          @if (confirmation && confirmation !== password) {
+            <span>Passwords do not match.</span>
+          }
+          <button [disabled]="busy() || password.trim().length < 10 || password !== confirmation">
+            {{ mode === 'verify' ? 'Activate account' : 'Save password' }}
+          </button>
+          <a [routerLink]="mode === 'verify' ? '/signup' : '/forgot'">Request another link</a>
+        </form>
+      }
+    }
+  }
   <p role="status">{{ message() }}</p>
 </section>
