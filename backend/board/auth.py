@@ -11,7 +11,7 @@ from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from .demo import refresh_guest_board
-from .models import Contact
+from .models import Contact, Task
 from .workspaces import current_workspace, personal_key
 
 
@@ -46,6 +46,8 @@ class SessionView(APIView):
         # Consume optional JSON even for guest login and logout. CGI closes
         # the connection early if the request body is still in the input pipe.
         data = request.data
+        if operation in ("profile", "delete"):
+            return manage_account(request, operation)
         if operation == "signup":
             form = Registration(data=data)
             form.is_valid(raise_exception=True)
@@ -80,3 +82,36 @@ class SessionView(APIView):
             raise NotFound()
         request.session.update({"workspace": workspace, "display_name": name})
         return Response({"name": name, "member": workspace != "demo"})
+
+
+class Profile(serializers.Serializer):
+    name = serializers.CharField(max_length=150)
+
+
+class Removal(serializers.Serializer):
+    password = serializers.CharField(max_length=256, trim_whitespace=False)
+    confirmation = serializers.ChoiceField(choices=["DELETE"])
+
+
+@transaction.atomic
+def manage_account(request, operation):
+    if not request.user.is_authenticated:
+        raise AuthenticationFailed()
+    user = User.objects.select_for_update().get(pk=request.user.pk)
+    if operation == "profile":
+        form = Profile(data=request.data)
+        form.is_valid(raise_exception=True)
+        user.first_name = form.validated_data["name"]
+        user.save(update_fields=["first_name"])
+        return Response({"name": user.first_name})
+
+    form = Removal(data=request.data)
+    form.is_valid(raise_exception=True)
+    if not user.check_password(form.validated_data["password"]):
+        raise AuthenticationFailed()
+    workspace = personal_key(user)
+    Task.objects.filter(workspace=workspace).delete()
+    Contact.objects.filter(workspace=workspace).delete()
+    user.delete()
+    logout(request)
+    return Response(status=204)

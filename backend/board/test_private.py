@@ -63,3 +63,28 @@ class PrivateBoards(TestCase):
         session.save()
         self.assertEqual(self.client.get(self.root + "tasks/").status_code, 403)
         self.assertIsNone(self.client.get(self.root + "auth/session/").json()["name"])
+
+    def test_account_changes_are_private(self):
+        def post(operation, **data):
+            return self.client.post(self.root + "auth/" + operation + "/", data, content_type="application/json")
+
+        self.a.set_password("current-password")
+        self.a.save()
+        self.client.force_login(self.a)
+        self.assertEqual(post("profile", name="  ").status_code, 400)
+        self.assertEqual(post("profile", name="New Name").json()["name"], "New Name")
+        self.client.logout()
+        self.assertEqual(post("login", email=self.a.username, password="current-password").json()["name"], "New Name")
+        other = Task.objects.create(workspace="members", title="Archive", priority="low")
+        self.assertEqual(post("delete", password="current-password").status_code, 400)
+        self.assertEqual(post("delete", confirmation="DELETE", password="wrong").status_code, 403)
+        self.assertEqual(post("delete", confirmation="DELETE", password="current-password").status_code, 204)
+        self.assertEqual(self.client.get(self.root + "tasks/").status_code, 403)
+        self.assertFalse(User.objects.filter(pk=self.a.pk).exists())
+        self.b.refresh_from_db()
+        other.refresh_from_db()
+        for model, key in ((Task, self.task), (Subtask, self.sub), (Contact, self.contact)):
+            self.assertFalse(model.objects.filter(pk=key).exists())
+        post("guest")
+        self.assertEqual(post("profile", name="Someone").status_code, 403)
+        self.assertEqual(post("delete", confirmation="DELETE", password="wrong").status_code, 403)
