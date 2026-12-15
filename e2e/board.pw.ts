@@ -248,10 +248,6 @@ test('owner changes access and transfers the team to a mobile user', async ({ pa
   await login(page, owner, password);
   await login(mobile, other, password);
   const spaces = (p: Page) => p.getByRole('link', { name: 'Workspaces' });
-  const manage = async (p: Page) => {
-    await spaces(p).click();
-    await p.getByRole('button', { name: 'Manage' }).click();
-  };
   const apply = async (p: Page, action: string, expected: string) => {
     await p.getByLabel(/Action for/).selectOption(action);
     if (['remove', 'transfer'].includes(action)) p.once('dialog', (dialog) => dialog.accept());
@@ -285,8 +281,15 @@ test('owner changes access and transfers the team to a mobile user', async ({ pa
   await mobile.getByRole('link', { name: /Contacts/i }).click();
   await expect(mobile).toHaveURL(/\/contacts$/);
   await expect(mobile.locator('.add-contact-fab, .add-contact-btn-desktop')).toHaveCount(0);
+  await spaces(mobile).click();
+  await mobile.getByRole('button', { name: 'Team projects' }).click();
+  await expect(mobile.getByText('No projects yet.')).toBeVisible();
+  await expect(mobile.getByLabel('Project name')).toHaveCount(0);
   await apply(page, 'admin', 'Role updated');
-  await manage(mobile);
+  await mobile.reload();
+  await mobile.getByRole('button', { name: 'Team projects' }).click();
+  await expect(mobile.getByLabel('Project name')).toBeVisible();
+  await mobile.getByRole('button', { name: 'Manage' }).click();
   await expect(mobile.getByLabel('Invite by email')).toBeVisible();
   await expect(mobile.getByLabel(/Action for/)).toHaveCount(0);
   await apply(page, 'transfer', 'Ownership transferred');
@@ -297,4 +300,83 @@ test('owner changes access and transfers the team to a mobile user', async ({ pa
   await page.reload();
   await expect(page.getByText(/Create a team or open/)).toBeVisible();
   await mobile.close();
+});
+
+test('private and team projects keep data and tab selections separate', async ({ page }) => {
+  test.setTimeout(90000);
+  const email = 'projects-' + Date.now() + '@example.com';
+  const password = 'Projects-123-join';
+  await register(page, email, password);
+  await login(page, email, password);
+  const spaces = page.getByRole('link', { name: 'Workspaces' });
+  const click = async (name: string) => page.getByRole('button', { name, exact: true }).click();
+  const project = async (name: string) => {
+    await page.getByLabel('Project name', { exact: true }).fill(name);
+    await click('Create project');
+    await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
+  };
+  const board = async (name: string) => {
+    await click('Add board');
+    await page.getByLabel('Board name', { exact: true }).fill(name);
+    await click('Create board');
+    await expect(page.getByRole('listitem').filter({ hasText: name })).toBeVisible();
+  };
+  await spaces.click();
+  await click('Private projects');
+  await project('Private client');
+  await board('Notes');
+  await click('Open board');
+  await saveTask(page, 'My notes');
+  await expect(spaces).toContainText('Private client / Notes');
+  const other = await page.context().newPage();
+  await other.goto('/join/board');
+  await expect(other.getByRole('link', { name: 'Workspaces' })).toContainText('Private board');
+  await expect(other.getByText('My notes')).toHaveCount(0);
+  await spaces.click();
+  await page.getByLabel('Team name').fill('Studio');
+  await click('Create team');
+  await click('Team projects');
+  await expect(page.getByText('No projects yet.')).toBeVisible();
+  await project('Website');
+  await board('Design');
+  await board('Launch');
+  const design = page.getByRole('listitem').filter({ hasText: 'Design' });
+  await design.getByRole('button', { name: 'Open board' }).click();
+  await saveTask(page, 'Studio task');
+  await expect(page.getByText('My notes')).toHaveCount(0);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await spaces.click();
+  await click('Team projects');
+  await design.getByRole('button', { name: 'Rename board' }).click();
+  await page.getByLabel('New board name').fill('Sketches');
+  await click('Save');
+  await expect(spaces).toContainText('Website / Sketches');
+  const sketches = page.getByRole('listitem').filter({ hasText: 'Sketches' });
+  page.once('dialog', (d) => d.accept());
+  await sketches.getByRole('button', { name: 'Archive board' }).click();
+  await expect(page.getByRole('alert')).toContainText('unavailable');
+  await page.goto('/join/add-task');
+  await expect(page).toHaveURL(/\/workspaces$/);
+  await click('Team projects');
+  await click('Restore board');
+  await expect(sketches.getByText('Current board')).toBeVisible();
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+    .toBeLessThanOrEqual(390);
+  await page
+    .getByRole('listitem')
+    .filter({ hasText: 'Launch' })
+    .getByRole('button', { name: 'Open board' })
+    .click();
+  await expect(spaces).toContainText('Website / Launch');
+  await page.getByRole('link', { name: /Board/i }).click();
+  await expect(page.getByText('No tasks To do')).toBeVisible();
+  await expect(page.getByText('Studio task')).toHaveCount(0);
+  await spaces.click();
+  await click('Team projects');
+  await sketches.getByRole('button', { name: 'Open board' }).click();
+  await expect(spaces).toContainText('Website / Sketches');
+  await page.getByRole('link', { name: /Board/i }).click();
+  await expect(page.getByText('Studio task')).toBeVisible();
+  await other.close();
 });

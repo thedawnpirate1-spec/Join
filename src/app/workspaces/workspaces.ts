@@ -1,19 +1,22 @@
+import { Projects } from './projects';
 import { TitleCasePipe } from '@angular/common';
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AuthService } from '../core/services/auth-service';
-import { activeTeam, Team, Person, selectTeam } from '../core/services/workspace';
+import { activeTeam, Team, Person, selectTeam, unavailable } from '../core/services/workspace';
 import { api } from '../core/services/api';
 
 @Component({
   selector: 'app-workspaces',
-  imports: [FormsModule, TitleCasePipe],
+  imports: [FormsModule, TitleCasePipe, Projects],
   templateUrl: './workspaces.html',
   styleUrl: './workspaces.scss',
 })
 export class Workspaces {
   private auth = inject(AuthService);
   active = activeTeam;
+  unavailable = unavailable;
+  catalog = signal('');
   teams = signal<Team[]>([]);
   busy = signal(false);
   message = signal('');
@@ -44,7 +47,7 @@ export class Workspaces {
     const id = activeTeam();
     if (id) {
       const current = teams.find((team) => team.id === id);
-      if (current) selectTeam(current);
+      if (current) selectTeam(current, true);
       else this.auth.leftTeam(id);
     }
   }

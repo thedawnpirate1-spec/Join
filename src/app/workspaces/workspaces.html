@@ -1,6 +1,6 @@
 <main>
   <h1>Workspaces</h1>
-  <p>Choose where to work in this tab. Each team has its own tasks and contacts.</p>
+  <p>Choose where to work in this tab. Each board has its own tasks and contacts.</p>
   <div role="status" aria-live="polite">{{ message() }}</div>
   @if (token) {
     <section class="invitation">
@@ -16,12 +16,29 @@
       <button class="subtle" (click)="dismiss()" [disabled]="busy()">Dismiss</button>
     </section>
   }
-  <section class="row">
-    <div>
-      <h2>Private board</h2>
-      <small>{{ !active() ? 'Current workspace · ' : '' }}Only you</small>
+  @if (unavailable()) {
+    <p role="alert">Your board is unavailable. Restore it in Projects or open another board.</p>
+  }
+  <section>
+    <div class="row">
+      <div>
+        <h2>Private board</h2>
+        <small>{{ !active() ? 'Current workspace · ' : '' }}Only you</small>
+      </div>
+      <div class="actions">
+        <button
+          class="subtle"
+          [attr.aria-expanded]="catalog() === 'private'"
+          (click)="catalog.set(catalog() === 'private' ? '' : 'private')"
+        >
+          Private projects
+        </button>
+        <button (click)="open()" [disabled]="busy()">Open private board</button>
+      </div>
     </div>
-    <button (click)="open()" [disabled]="busy()">Open private board</button>
+    @if (catalog() === 'private') {
+      <app-projects />
+    }
   </section>
   <h2>Your teams</h2>
   <form (ngSubmit)="create()">
@@ -54,9 +71,19 @@
           >
             {{ expanded() === team.id ? 'Close' : 'Manage' }}
           </button>
+          <button
+            class="subtle"
+            [attr.aria-expanded]="catalog() === team.id"
+            (click)="catalog.set(catalog() === team.id ? '' : team.id)"
+          >
+            Team projects
+          </button>
           <button (click)="open(team)" [disabled]="busy()">Open team board</button>
         </div>
       </div>
+      @if (catalog() === team.id) {
+        <app-projects [team]="team" />
+      }
       @if (expanded() === team.id) {
         <hr />
         <h3>Members</h3>
@@ -139,7 +166,10 @@
           </button>
         } @else {
           @if (team.members.length === 1) {
-            <p>This permanently deletes all tasks and contacts in this team.</p>
+            <p>
+              This permanently deletes every project, board, task and contact in this team,
+              including archived items.
+            </p>
             <label
               >Type DELETE to confirm<input [(ngModel)]="confirmation" autocomplete="off"
             /></label>

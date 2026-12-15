@@ -68,3 +68,18 @@ it('uses the workspace for projects and adds the board only for its data', async
     undefined,
   ]);
 });
+
+it('can browse another catalog without changing the open board', async () => {
+  const request = vi.fn().mockImplementation(() => Promise.resolve(Response.json([])));
+  vi.stubGlobal('fetch', request);
+  sessionStorage.setItem('joinTeam', 'studio');
+  sessionStorage.setItem('joinBoard', 'design');
+  await api('projects/', 'GET', undefined, null);
+  await api('projects/', 'GET', undefined, 'other');
+  await api('tasks/');
+  const headers = request.mock.calls.map(([, options]) => options.headers);
+  expect(headers[0]).not.toHaveProperty('X-Join-Team');
+  expect(headers[1]['X-Join-Team']).toBe('other');
+  expect(headers[1]).not.toHaveProperty('X-Join-Board');
+  expect(headers[2]).toMatchObject({ 'X-Join-Team': 'studio', 'X-Join-Board': 'design' });
+});

@@ -9,13 +9,15 @@
         routerLink="/workspaces"
         class="workspace"
         aria-label="Workspaces"
-        [title]="activeName() || 'Private board'"
+        [title]="(activeName() || 'Private board') + (boardLabel() ? ' / ' + boardLabel() : '')"
       >
-        <span>Workspaces</span
+        <span>{{ boardLabel() ? activeName() || 'Private' : 'Workspaces' }}</span
         ><strong>{{
-          activeName()
-            ? (readOnly() ? 'Read only' : 'Team') + ' · ' + activeName()
-            : 'Private board'
+          boardLabel()
+            ? (readOnly() ? 'Read only / ' : '') + boardLabel()
+            : activeName()
+              ? (readOnly() ? 'Read only' : 'Team') + ' · ' + activeName()
+              : 'Private board'
         }}</strong></a
       >
     }

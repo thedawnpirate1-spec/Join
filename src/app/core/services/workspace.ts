@@ -24,7 +24,38 @@ export const activeTeam = signal(sessionStorage.getItem('joinTeam'));
 export const readOnly = signal(false);
 export const activeName = signal(sessionStorage.getItem('joinTeamName'));
 
-export function selectTeam(team?: Team) {
+export interface Board {
+  id: string;
+  name: string;
+  archived: boolean;
+}
+export interface Project extends Board {
+  boards: Board[];
+}
+export const activeBoard = signal(sessionStorage.getItem('joinBoard'));
+export const boardLabel = signal('');
+export const unavailable = signal(false);
+
+export function selectBoard(project?: Project, board?: Board) {
+  if (board) sessionStorage.setItem('joinBoard', board.id);
+  else sessionStorage.removeItem('joinBoard');
+  activeBoard.set(board?.id ?? null);
+  boardLabel.set(project && board ? project.name + ' / ' + board.name : '');
+  unavailable.set(false);
+}
+
+export function updateBoard(projects: Project[]) {
+  if (!activeBoard()) return;
+  const project = projects.find(
+    (p) => !p.archived && p.boards.some((b) => b.id === activeBoard() && !b.archived),
+  );
+  const board = project?.boards.find((b) => b.id === activeBoard());
+  if (project && board) selectBoard(project, board);
+  else unavailable.set(true);
+}
+
+export function selectTeam(team?: Team, refresh = false) {
+  if (!refresh || team?.id !== activeTeam()) selectBoard();
   if (team) {
     sessionStorage.setItem('joinTeam', team.id);
     sessionStorage.setItem('joinTeamName', team.name);

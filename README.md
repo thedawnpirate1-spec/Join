@@ -19,7 +19,15 @@ Choose an action beside a person and select Apply. A transfer makes the former o
 
 Role changes apply to the next API request. Refresh open tabs to update controls and clear previously loaded data. The API checks the roster version on membership changes and exits. Private boards and guest sessions are independent of team roles.
 
-Run Django migrations through 0007 before starting this version. Existing teams keep their previous owner and all other participants start as Members. The Sprint 1 CGI demo upgrade alone does not install team tables.
+## Projects and boards
+
+Open **Workspaces** and choose **Private projects** or **Team projects**. Create a project, choose **Add board**, name the board and open it. Each board has its own summary, tasks, subtasks, ordering and contacts. The header shows the selected project and board. Switching boards reloads the app in that tab. **Open private board** and **Open team board** return to the original default boards.
+
+Personal projects belong to the account. Team owners and admins can create, rename, archive and restore projects and boards. Team roles apply across all boards. Guests stay on the demo. Archived items retain their names and data. Restore a project before restoring any individually archived boards. Deleting a team or account also removes its archived team or private boards respectively.
+
+The API uses the optional `X-Join-Board` header for board data and checks the selected workspace on each request. An invalid, archived or unrelated board is denied. Omitting the header selects the existing default board. Refresh open tabs after another person makes changes.
+
+Run Django migrations through 0008 before starting this version. Existing teams keep their previous owner and all other participants start as Members. The Sprint 1 CGI demo upgrade alone does not install team tables.
 
 ## Existing installations
 

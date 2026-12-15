@@ -1,12 +1,25 @@
 const prefix = '/api/join/';
 
-export function api<T = void>(path: string, method?: string, body?: unknown): Promise<T>;
-export async function api(path: string, method = 'GET', body?: unknown): Promise<unknown> {
+export function api<T = void>(
+  path: string,
+  method?: string,
+  body?: unknown,
+  catalogTeam?: string | null,
+): Promise<T>;
+export async function api(
+  path: string,
+  method = 'GET',
+  body?: unknown,
+  catalogTeam?: string | null,
+): Promise<unknown> {
   const csrf = document.cookie
     .split('; ')
     .find((cookie) => cookie.startsWith('join_csrf='))
     ?.split('=')[1];
-  const team = sessionStorage.getItem('joinTeam');
+  const team =
+    path.startsWith('projects/') && catalogTeam !== undefined
+      ? catalogTeam
+      : sessionStorage.getItem('joinTeam');
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     'X-CSRFToken': csrf ?? '',

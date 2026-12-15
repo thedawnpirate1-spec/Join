@@ -1,0 +1,115 @@
+<hr />
+<h3>Projects</h3>
+<small>Each board has separate tasks and contacts. Archived boards keep their data.</small>
+@if (message()) {
+  <p role="status">{{ message() }}</p>
+}
+@if (canManage()) {
+  <form (ngSubmit)="run('projects/', { name: projectName })">
+    <label
+      >Project name<input
+        name="project"
+        maxlength="80"
+        required
+        [(ngModel)]="projectName"
+        placeholder="e.g. Studio website"
+    /></label>
+    <button [disabled]="busy() || !projectName.trim()">Create project</button>
+  </form>
+}
+@for (project of projects(); track project.id) {
+  @let path = 'projects/' + project.id + '/';
+  <article>
+    <div class="row">
+      <h4>
+        {{ project.name }}
+        @if (project.archived) {
+          <small>Archived</small>
+        }
+      </h4>
+      @if (canManage()) {
+        <div class="actions">
+          @if (!project.archived) {
+            <button class="subtle" (click)="rename(project)" [disabled]="busy()">
+              Rename project
+            </button>
+          }
+          <button class="subtle" (click)="archive(path, project)" [disabled]="busy()">
+            {{ project.archived ? 'Restore' : 'Archive' }} project
+          </button>
+        </div>
+      }
+    </div>
+    @if (!project.archived) {
+      @if (editing() === project.id && canManage()) {
+        <form (ngSubmit)="run(path, { name: newName }, 'PATCH')">
+          <label
+            >New project name<input name="rename" maxlength="80" [(ngModel)]="newName" required
+          /></label>
+          <button [disabled]="busy() || !newName.trim()">Save</button>
+          <button type="button" class="subtle" (click)="editing.set('')">Cancel</button>
+        </form>
+      }
+      <ul>
+        @for (board of project.boards; track board.id) {
+          @let detail = path + 'boards/' + board.id + '/';
+          <li class="row">
+            <div>
+              {{ board.name }}
+              @if (board.archived) {
+                <small>Archived</small>
+              } @else if (current() === board.id) {
+                <small>Current board</small>
+              }
+            </div>
+            <div class="actions">
+              @if (canManage()) {
+                @if (!board.archived) {
+                  <button class="subtle" (click)="rename(board)" [disabled]="busy()">
+                    Rename board
+                  </button>
+                }
+                <button class="subtle" (click)="archive(detail, board)" [disabled]="busy()">
+                  {{ board.archived ? 'Restore' : 'Archive' }} board
+                </button>
+              }
+              @if (!board.archived) {
+                <button (click)="open(project, board)" [disabled]="busy()">Open board</button>
+              }
+            </div>
+            @if (editing() === board.id && canManage() && !board.archived) {
+              <form (ngSubmit)="run(detail, { name: newName }, 'PATCH')">
+                <label
+                  >New board name<input name="rename" maxlength="80" [(ngModel)]="newName" required
+                /></label>
+                <button [disabled]="busy() || !newName.trim()">Save</button>
+                <button type="button" class="subtle" (click)="editing.set('')">Cancel</button>
+              </form>
+            }
+          </li>
+        } @empty {
+          <li>No boards yet.</li>
+        }
+      </ul>
+      @if (canManage()) {
+        @if (creating() === project.id) {
+          <form (ngSubmit)="run(path + 'boards/', { name: boardName })">
+            <label
+              >Board name<input name="board" maxlength="80" [(ngModel)]="boardName" required
+            /></label>
+            <button [disabled]="busy() || !boardName.trim()">Create board</button>
+            <button type="button" class="subtle" (click)="creating.set('')">Cancel</button>
+          </form>
+        } @else {
+          <button (click)="creating.set(project.id); boardName = ''" [disabled]="busy()">
+            Add board
+          </button>
+        }
+      }
+    }
+  </article>
+} @empty {
+  @if (!busy()) {
+    <p>No projects yet.</p>
+  }
+}

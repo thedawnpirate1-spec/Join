@@ -1,5 +1,5 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
-import { selectTeam, activeTeam, Team } from './workspace';
+import { selectTeam, activeTeam, Team, activeBoard, Project, updateBoard } from './workspace';
 import { api } from './api';
 import { TaskService } from './task.service';
 import { ContactService } from './contact.service';
@@ -46,8 +46,12 @@ export class AuthService {
       if (!session.member) selectTeam();
       else if (activeTeam()) {
         const teams = await api<Team[]>('teams/');
-        selectTeam(teams.find((team) => team.id === activeTeam()));
+        selectTeam(
+          teams.find((team) => team.id === activeTeam()),
+          true,
+        );
       }
+      if (session.member && activeBoard()) updateBoard(await api<Project[]>('projects/'));
       this.name.set(session.name);
       this.member.set(session.member);
     } catch {
