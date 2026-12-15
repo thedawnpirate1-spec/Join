@@ -64,3 +64,13 @@ class Membership(models.Model):
         # The longest-standing remaining member manages invitations.
         ordering = ["id"]
         constraints = [models.UniqueConstraint(fields=["team", "user"], name="one_membership")]
+
+
+class Invitation(models.Model):
+    team = models.ForeignKey(Team, on_delete=models.CASCADE, related_name="invitations")
+    email = models.EmailField(max_length=150)
+    digest = models.CharField(max_length=64, unique=True)
+    expires = models.DateTimeField()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["team", "email"], name="one_pending_invite")]

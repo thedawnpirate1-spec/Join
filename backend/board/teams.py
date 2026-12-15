@@ -1,10 +1,19 @@
+import hashlib
+import secrets
+
+from django.conf import settings
+from django.core.mail import send_mail
 from django.db import transaction
+from django.utils import timezone
+from rest_framework.exceptions import PermissionDenied
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework import serializers
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import Membership, Team
+from .links import Address
+from .models import Invitation, Membership, Team
 
 
 class TeamName(serializers.Serializer):
@@ -13,9 +22,11 @@ class TeamName(serializers.Serializer):
 
 def describe(team, user):
     members = list(team.memberships.all())
+    owner = members[0].user_id == user.pk
     return {
         "id": str(team.pk), "name": team.name,
-        "owner": members[0].user_id == user.pk,
+        "owner": owner,
+        "pending": list(team.invitations.filter(expires__gt=timezone.now()).values_list("email", flat=True)) if owner else [],
         "members": [m.user.first_name for m in members],
     }
 
@@ -36,3 +47,68 @@ class TeamsView(APIView):
         team = Team.objects.create(**form.validated_data)
         Membership.objects.create(team=team, user=request.user)
         return Response(describe(team, request.user), status=201)
+
+
+class Token(serializers.Serializer):
+    token = serializers.CharField(max_length=64)
+
+
+def digest(token):
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+class InvitationView(APIView):
+    permission_classes = [IsAuthenticated]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "join_invite"
+
+    def post(self, request, team_id, action):
+        form = Address(data=request.data)
+        form.is_valid(raise_exception=True)
+        email = form.validated_data["email"].lower()
+        with transaction.atomic():
+            owner = Membership.objects.filter(team_id=team_id).first()
+            if not owner or owner.user_id != request.user.pk:
+                raise PermissionDenied()
+            if action == "revoke":
+                Invitation.objects.filter(team_id=team_id, email=email).delete()
+                return Response(status=204)
+            if Membership.objects.filter(team_id=team_id, user__email__iexact=email).exists():
+                return Response({"detail": "Already a team member."}, status=400)
+            token = secrets.token_urlsafe(32)
+            fingerprint = digest(token)
+            Invitation.objects.update_or_create(team_id=team_id, email=email, defaults={
+                "digest": fingerprint, "expires": timezone.now() + timezone.timedelta(days=7),
+            })
+        url = f"{settings.JOIN_PUBLIC_URL}/workspaces#{token}"
+        try:
+            sent = send_mail("Join team invitation",
+                f"Sign in or register with this address. Open the link within 7 days and confirm to join the team.\n\n{url}",
+                settings.DEFAULT_FROM_EMAIL, [email])
+        except (OSError, ValueError):
+            sent = 0
+        if not sent:
+            Invitation.objects.filter(digest=fingerprint).delete()
+            return Response({"detail": "Could not send invitation."}, status=503)
+        return Response(status=201)
+
+
+class AcceptView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    @transaction.atomic
+    def post(self, request, preview=False):
+        form = Token(data=request.data)
+        form.is_valid(raise_exception=True)
+        invitation = Invitation.objects.filter(
+            digest=digest(form.validated_data["token"]), email=request.user.email.lower(),
+            expires__gt=timezone.now(),
+        ).first()
+        if not invitation:
+            return Response({"detail": "Check the link, expiration and signed-in email."}, status=400)
+        team = invitation.team
+        if preview:
+            return Response({"name": team.name, "owner": team.memberships.first().user.first_name})
+        Membership.objects.get_or_create(team=team, user=request.user)
+        invitation.delete()
+        return Response(describe(team, request.user))

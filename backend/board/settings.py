@@ -30,7 +30,7 @@ if os.getenv("JOIN_CACHE"):
     }}
 REST_FRAMEWORK = {"DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
                   "DEFAULT_AUTHENTICATION_CLASSES": ["rest_framework.authentication.SessionAuthentication"],
-                  "DEFAULT_THROTTLE_RATES": {"join_auth": "60/hour"}}
+                  "DEFAULT_THROTTLE_RATES": {"join_auth": "60/hour", "join_invite": "20/hour"}}
 
 
 CSRF_TRUSTED_ORIGINS = [origin for origin in os.getenv("JOIN_HTTPS_ORIGINS", "").split(",") if origin]

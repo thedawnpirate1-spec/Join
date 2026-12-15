@@ -1,5 +1,8 @@
 from django.contrib.auth.models import User
 from django.test import TestCase
+from django.core import mail
+from django.utils import timezone
+from unittest.mock import patch
 
 
 
@@ -33,3 +36,30 @@ class Teams(TestCase):
         self.client.post("/api/join/auth/guest/")
         self.assertEqual(self.client.get(self.url).status_code, 403)
         self.assertEqual(self.client.get(self.tasks, **self.headers).status_code, 403)
+
+    def invite(self):
+        result = self.post(self.team + "/invite/", email=self.other.email.upper())
+        self.assertEqual(result.status_code, 201)
+        return mail.outbox[-1].body.split("#")[-1].strip()
+
+    def test_invite(self):
+        first = self.invite()
+        self.assertEqual(self.post("accept/", token=first).status_code, 400)
+        self.assertEqual(self.post(self.team + "/revoke/", email=self.other.email).status_code, 204)
+        token = self.invite()
+        self.client.force_login(self.other)
+        self.assertEqual(self.post("accept/", token=first).status_code, 400)
+        self.assertEqual(self.post("preview/", token=token).json(), {"name": "Design", "owner": "Ada"})
+        self.assertEqual(self.client.get(self.tasks, **self.headers).status_code, 403)
+        self.assertEqual(self.post("accept/", token=token).status_code, 200)
+        self.assertEqual(self.post("accept/", token=token).status_code, 400)
+        self.assertEqual(self.client.get(self.tasks, **self.headers).status_code, 200)
+        self.assertEqual(self.post(self.team + "/invite/", email="new@example.com").status_code, 403)
+        self.assertEqual(self.client.get(self.url).json()[0]["members"], ["Ada", "Ben"])
+
+    def test_expired_invite(self):
+        token = self.invite()
+        self.client.force_login(self.other)
+        future = timezone.now() + timezone.timedelta(days=8)
+        with patch("django.utils.timezone.now", return_value=future):
+            self.assertEqual(self.post("accept/", token=token).status_code, 400)
