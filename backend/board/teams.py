@@ -22,13 +22,13 @@ class TeamName(serializers.Serializer):
 
 
 def roster_version(members):
-    return digest(",".join(str(member.pk) for member in members))
+    return digest(",".join(f"{member.pk}:{member.role}" for member in members))
 
 
 def describe(team, user, members=None, pending=None):
     if members is None:
         members = list(team.memberships.select_related("user"))
-    owner = members[0].user_id == user.pk
+    owner = next(m for m in members if m.user_id == user.pk).role == "owner"
     if owner and pending is None:
         pending = list(team.invitations.filter(expires__gt=timezone.now()).values_list("email", flat=True))
     return {
@@ -50,7 +50,7 @@ class TeamsView(APIView):
         groups = {}
         for member in rows.order_by("team__name", "team_id", "id"):
             groups.setdefault(member.team_id, []).append(member)
-        owner = Membership.objects.filter(team_id=OuterRef("team_id")).values("user_id")[:1]
+        owner = Membership.objects.filter(team_id=OuterRef("team_id"), role="owner").values("user_id")[:1]
         invitations = Invitation.objects.filter(team_id__in=groups.keys(), expires__gt=timezone.now())
         pending = {}
         for team_id, email in invitations.annotate(owner=Subquery(owner)).filter(
@@ -65,7 +65,7 @@ class TeamsView(APIView):
         form = TeamName(data=request.data)
         form.is_valid(raise_exception=True)
         team = Team.objects.create(**form.validated_data)
-        Membership.objects.create(team=team, user=request.user)
+        Membership.objects.create(team=team, user=request.user, role="owner")
         return Response(describe(team, request.user), status=201)
 
 
@@ -87,7 +87,7 @@ class InvitationView(APIView):
         form.is_valid(raise_exception=True)
         email = form.validated_data["email"].lower()
         with transaction.atomic():
-            owner = Membership.objects.filter(team_id=team_id).first()
+            owner = Membership.objects.filter(team_id=team_id, role="owner").first()
             if not owner or owner.user_id != request.user.pk:
                 raise PermissionDenied()
             if action == "revoke":
@@ -110,7 +110,7 @@ class InvitationView(APIView):
             return Response({"detail": "Could not send invitation."}, status=503)
         with transaction.atomic():
             members = Membership.objects.filter(team_id=team_id)
-            if (members.first() != owner or members.filter(user__email__iexact=email).exists()
+            if (not members.filter(pk=owner.pk, role="owner").exists() or members.filter(user__email__iexact=email).exists()
                     or invitations.values_list("digest", flat=True).first() != previous):
                 return Response({"detail": "The invitation changed during delivery. Review the team."}, status=409)
             Invitation.objects.update_or_create(team_id=team_id, email=email, defaults={
@@ -134,16 +134,20 @@ class AcceptView(APIView):
             return Response({"detail": "Check the link, expiration and signed-in email."}, status=400)
         team = invitation.team
         if preview:
-            return Response({"name": team.name, "owner": team.memberships.first().user.first_name})
+            return Response({"name": team.name, "owner": team.memberships.get(role="owner").user.first_name})
         Membership.objects.get_or_create(team=team, user=request.user)
         invitation.delete()
         return Response(describe(team, request.user))
 
 
 def leave_shared(team, user):
-    if team.memberships.first().user_id == user.pk:
+    departing = team.memberships.get(user=user)
+    departing.delete()
+    if departing.role == "owner":
         team.invitations.all().delete()
-    team.memberships.filter(user=user).delete()
+        successor = team.memberships.first()
+        successor.role = "owner"
+        successor.save(update_fields=["role"])
 
 
 class LeaveView(APIView):

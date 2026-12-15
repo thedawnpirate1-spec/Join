@@ -47,8 +47,18 @@ def main():
             pass
         else:
             raise AssertionError("Outdated board schema accepted")
+        call_command("migrate", "board", "0006_task_version", interactive=False, verbosity=0)
+        apps = MigrationExecutor(connections["default"]).loader.project_state([("board", "0006_task_version")]).apps
+        users = [apps.get_model("auth", "User").objects.create(username=name) for name in ("Ada", "Ben")]
+        for order in (users, users[::-1]):
+            team = apps.get_model("board", "Team").objects.create(name="Legacy")
+            for user in order:
+                apps.get_model("board", "Membership").objects.create(team=team, user=user)
         call_command("migrate", interactive=False, verbosity=0)
         require_current_schema()
+        from board.models import Membership
+        if list(Membership.objects.values_list("role", flat=True)) != ["owner", "member"] * 2:
+            raise AssertionError("Existing teams lost their original owners")
         if not Task.objects.filter(pk=member.pk, title="Before upgrade", version=1).exists():
             raise AssertionError("Archived data changed during upgrade")
         DemoWindow.objects.create(workspace="demo", started_at=timezone.now() - timedelta(days=2))

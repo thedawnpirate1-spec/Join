@@ -58,13 +58,24 @@ class Team(models.Model):
 
 
 class Membership(models.Model):
+    class Role(models.TextChoices):
+        OWNER = "owner"
+        ADMIN = "admin"
+        MEMBER = "member"
+        VIEWER = "viewer"
+
+    role = models.CharField(max_length=8, choices=Role, default=Role.MEMBER)
     team = models.ForeignKey(Team, on_delete=models.CASCADE, related_name="memberships")
     user = models.ForeignKey("auth.User", on_delete=models.CASCADE, related_name="memberships")
 
     class Meta:
-        # The longest-standing remaining member manages invitations.
         ordering = ["id"]
-        constraints = [models.UniqueConstraint(fields=["team", "user"], name="one_membership")]
+        constraints = [
+            models.UniqueConstraint(fields=["team", "user"], name="one_membership"),
+            models.UniqueConstraint(fields=["team"], condition=models.Q(role="owner"), name="one_team_owner"),
+            models.CheckConstraint(condition=models.Q(role__in=["owner", "admin", "member", "viewer"]),
+                                   name="valid_team_role"),
+        ]
 
 
 class Invitation(models.Model):
