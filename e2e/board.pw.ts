@@ -204,6 +204,20 @@ test('team invitation opens a shared board without changing the private tab', as
   await page.getByRole('button', { name: 'Open team board' }).click();
   await expect(page).toHaveURL(/\/summary$/);
   await page.getByRole('link', { name: /Board/i }).click();
+  // The second editor keeps an unsaved draft while the first moves the card.
+  await artist.getByRole('button', { name: 'Shared studio task' }).click();
+  const draft = artist.getByRole('dialog');
+  await draft.getByRole('button', { name: 'Edit', exact: true }).click();
+  await draft.getByPlaceholder('Enter a title').fill('Unsaved draft');
+  await page.getByRole('button', { name: 'Shared studio task' }).click();
+  await page.getByLabel('Status', { exact: true }).selectOption('done');
+  await page.getByRole('button', { name: 'Move', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await draft.getByRole('button', { name: 'Ok', exact: true }).click();
+  await expect(draft.getByRole('alert')).toContainText('This task changed');
+  await expect(draft.getByPlaceholder('Enter a title')).toHaveValue('Unsaved draft');
+  await artist.keyboard.press('Escape');
+  await expect(draft).toHaveCount(0);
   const privateTab = await artist.context().newPage();
   await privateTab.goto('/join/board');
   await expect(workspaces(privateTab)).toContainText('Private board');
