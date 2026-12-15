@@ -2,6 +2,16 @@
 
 Join is a collaborative Kanban board built as an Angular team project. This branch connects the client to a Django REST Framework API backed by SQLite. Guests share a seeded demo board. Each account has a private board and contact directory.
 
+## Team workspaces
+
+After signing in, use Workspaces in the header to create a team or return to your private board. Each tab remembers its own selection. Board requests with an X-Join-Team header require an active membership. Guests cannot select teams. Changes by other members appear after refreshing.
+
+The founder can invite an email address under Manage. Open the link with the matching account to preview the team and confirm membership. New users can register first and reopen the invitation after confirming their email. Links expire after seven days. Resending replaces the previous link and the owner can revoke a pending invitation.
+
+All members can edit team tasks, subtasks and contacts. Leaving a team keeps its content available to the others. If the owner leaves, the longest-standing remaining member takes over and pending invitations are revoked. The last member must explicitly delete the team or wait for a new member to join before deleting their account.
+
+Run Django migrations through 0005 before starting this version. The Sprint 1 CGI demo upgrade alone does not install team tables.
+
 ## Existing installations
 
 Take a consistent SQLite backup before switching. The former `members` records have no owner. They remain intact as a private archive in the database, inaccessible through Join. Existing accounts start empty. No ownership is inferred and no rows are moved. Never roll back to the shared-board API against this database, as that would reopen the archive.
@@ -49,7 +59,7 @@ npx vitest run
 npm run build -- --base-href /join/
 ```
 
-Activate the Python environment in the test shell so that `python` resolves to the interpreter with Django installed. After building, run `npx playwright install chromium --only-shell` once and `npm run test:e2e`. Playwright starts an isolated Django server on 127.0.0.1:8766 with an in-memory SQLite database. It serves the production bundle at /join/ and never needs production credentials.
+Activate the Python environment in the test shell so that `python` resolves to the interpreter with Django installed. After building, run `npx playwright install chromium --only-shell` once and `npm run test:e2e`. Playwright starts an isolated Django server on 127.0.0.1:8766 with a temporary SQLite file. It serves the production bundle at /join/ and never needs production credentials.
 
 ## Hosting under /join/
 
