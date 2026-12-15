@@ -40,6 +40,16 @@ class SubtaskSerializer(serializers.ModelSerializer):
 
 
 class BoardView(viewsets.ModelViewSet):
+    def dispatch(self, request, *args, **kwargs):
+        if request.method in ("GET", "HEAD", "OPTIONS"):
+            return super().dispatch(request, *args, **kwargs)
+        # Keep the membership check and write together under SQLite IMMEDIATE.
+        with transaction.atomic():
+            response = super().dispatch(request, *args, **kwargs)
+            if response.status_code >= 400:
+                transaction.set_rollback(True)
+            return response
+
     def initial(self, request, *args, **kwargs):
         super().initial(request, *args, **kwargs)
         self.workspace = current_workspace(request)

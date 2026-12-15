@@ -45,3 +45,22 @@ class DemoWindow(models.Model):
 
     workspace = models.CharField(max_length=64, primary_key=True)
     started_at = models.DateTimeField()
+
+
+class Team(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    name = models.CharField(max_length=80)
+
+    @property
+    def workspace(self):
+        return f"team:{self.pk}"
+
+
+class Membership(models.Model):
+    team = models.ForeignKey(Team, on_delete=models.CASCADE, related_name="memberships")
+    user = models.ForeignKey("auth.User", on_delete=models.CASCADE, related_name="memberships")
+
+    class Meta:
+        # The longest-standing remaining member manages invitations.
+        ordering = ["id"]
+        constraints = [models.UniqueConstraint(fields=["team", "user"], name="one_membership")]
