@@ -28,8 +28,9 @@ export class AuthService {
     // Tabs share cookies but keep separate board caches. Re-check the route with a fresh session.
     if (this.channel)
       this.channel.onmessage = (event) => {
-        if (event.data === 'changed' || event.data === activeTeam()) {
-          selectTeam();
+        if (event.data === 'changed' || (activeTeam() && event.data === activeTeam())) {
+          // Keep the team ID until restore detects revoked access and redirects deep links.
+          if (event.data === 'changed') selectTeam();
           location.reload();
         }
       };

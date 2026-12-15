@@ -292,11 +292,22 @@ test('owner changes access and transfers the team to a mobile user', async ({ pa
   await mobile.getByRole('button', { name: 'Manage' }).click();
   await expect(mobile.getByLabel('Invite by email')).toBeVisible();
   await expect(mobile.getByLabel(/Action for/)).toHaveCount(0);
+  const staleTab = await page.context().newPage();
+  await staleTab.goto('/join/workspaces');
+  await staleTab.getByRole('button', { name: 'Open team board' }).click();
+  await expect(spaces(staleTab)).toContainText('Role test');
   await apply(page, 'transfer', 'Ownership transferred');
   await expect(page.getByLabel('Invite by email')).toHaveCount(0);
   await mobile.reload();
   await mobile.getByRole('button', { name: 'Manage' }).click();
   await apply(mobile, 'remove', 'Member removed');
+  await staleTab.goto('/join/add-task');
+  await expect(staleTab).toHaveURL(/\/workspaces$/);
+  await expect(staleTab.getByRole('alert')).toContainText('unavailable');
+  await expect(staleTab.getByPlaceholder('Enter a title')).toHaveCount(0);
+  await staleTab.getByRole('button', { name: 'Open private board' }).click();
+  await expect(staleTab).toHaveURL(/\/summary$/);
+  await staleTab.close();
   await page.reload();
   await expect(page.getByText(/Create a team or open/)).toBeVisible();
   await mobile.close();
@@ -328,6 +339,13 @@ test('private and team projects keep data and tab selections separate', async ({
   await click('Open board');
   await saveTask(page, 'My notes');
   await expect(spaces).toContainText('Private client / Notes');
+  await logout(page);
+  await login(page, email, password);
+  await expect(spaces).toContainText('Private board');
+  await spaces.click();
+  await click('Private projects');
+  await click('Open board');
+  await expect(spaces).toContainText('Private client / Notes');
   const other = await page.context().newPage();
   await other.goto('/join/board');
   await expect(other.getByRole('link', { name: 'Workspaces' })).toContainText('Private board');
@@ -348,6 +366,24 @@ test('private and team projects keep data and tab selections separate', async ({
   await spaces.click();
   await click('Team projects');
   await design.getByRole('button', { name: 'Rename board' }).click();
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    const editor = page.getByLabel('New board name');
+    await expect(editor).toBeVisible();
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+      .toBeLessThanOrEqual(width);
+    for (const control of [
+      editor,
+      design.getByRole('button', { name: 'Save' }),
+      design.getByRole('button', { name: 'Cancel' }),
+    ]) {
+      const box = await control.boundingBox();
+      expect(box).toBeTruthy();
+      expect(box!.x).toBeGreaterThanOrEqual(0);
+      expect(box!.x + box!.width).toBeLessThanOrEqual(width);
+    }
+  }
   await page.getByLabel('New board name').fill('Sketches');
   await click('Save');
   await expect(spaces).toContainText('Website / Sketches');

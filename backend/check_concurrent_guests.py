@@ -15,6 +15,51 @@ from django.test import Client
 from django.utils import timezone
 
 
+def check_catalog_races(user):
+    """Use separate connections and the real file-backed SQLite transaction mode."""
+    from board.models import Board, Project
+    from board.workspaces import personal_key
+
+    if connections["default"].settings_dict["OPTIONS"]["transaction_mode"] != "IMMEDIATE":
+        raise AssertionError("Recheck catalog serialization if the transaction mode changes")
+
+    def race(first, second):
+        barrier = Barrier(2, timeout=10)
+
+        def patch(path, data):
+            try:
+                client = Client()
+                client.force_login(user)
+                barrier.wait()
+                return client.patch("/api/join/projects/" + path, data,
+                                    content_type="application/json").status_code
+            finally:
+                connections.close_all()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            jobs = [pool.submit(patch, *args) for args in (first, second)]
+            return [job.result() for job in jobs]
+
+    projects = Project.objects.filter(workspace=personal_key(user))
+    a, b = [Project.objects.create(name=name, workspace=personal_key(user)) for name in ("One", "Two")]
+    statuses = race((f"{a.pk}/", {"name": "Same"}), (f"{b.pk}/", {"name": "SAME"}))
+    if sorted(statuses) != [200, 400] or projects.filter(name__iexact="same").count() != 1:
+        raise AssertionError(f"Duplicate project name accepted: {statuses}")
+    left, right = [Board.objects.create(project=a, name=name) for name in ("Left", "Right")]
+    paths = [f"{a.pk}/boards/{row.pk}/" for row in (left, right)]
+    statuses = race((paths[0], {"name": "New"}), (paths[1], {"name": "NEW"}))
+    if sorted(statuses) != [200, 400] or a.boards.filter(name__iexact="new").count() != 1:
+        raise AssertionError(f"Duplicate board name accepted: {statuses}")
+    left.refresh_from_db()
+    previous = left.name
+    archive, rename = race((f"{a.pk}/", {"archived": True}), (paths[0], {"name": "Changed"}))
+    left.refresh_from_db()
+    a.refresh_from_db()
+    if archive != 200 or not a.archived or (rename, left.name) not in [(200, "Changed"), (409, previous)]:
+        raise AssertionError(f"Archive and rename were not serialized: {archive}, {rename}")
+    print("Concurrent renames and project archival preserved catalog state.")
+
+
 def main():
     with TemporaryDirectory() as tmp:
         os.environ.update(
@@ -54,8 +99,26 @@ def main():
             team = apps.get_model("board", "Team").objects.create(name="Legacy")
             for user in order:
                 apps.get_model("board", "Membership").objects.create(team=team, user=user)
+        call_command("migrate", "board", "0007_team_roles", interactive=False, verbosity=0)
+        apps = MigrationExecutor(connections["default"]).loader.project_state([("board", "0007_team_roles")]).apps
+        expected = []
+        for key in (f"user:{users[0].pk}", f"team:{team.pk}"):
+            task = apps.get_model("board", "Task").objects.create(
+                workspace=key, title="Original", priority="low", version=4, position=5)
+            contact = apps.get_model("board", "Contact").objects.create(
+                workspace=key, first_name="Ada", email="ada@example.com")
+            task.contacts.add(contact)
+            child = apps.get_model("board", "Subtask").objects.create(
+                workspace=key, task=task, title="Check", done=True)
+            expected.append((key, task.pk, contact.pk, child.pk))
         call_command("migrate", interactive=False, verbosity=0)
         require_current_schema()
+        from board.models import Subtask
+        for key, task_id, contact_id, child_id in expected:
+            task = Task.objects.get(pk=task_id, workspace=key, title="Original", version=4, position=5)
+            task.contacts.get(pk=contact_id, workspace=key)
+            Subtask.objects.get(pk=child_id, workspace=key, task=task, done=True)
+        print("Existing private and team boards retained task versions, positions and relations.")
         from board.models import Membership
         if list(Membership.objects.values_list("role", flat=True)) != ["owner", "member"] * 2:
             raise AssertionError("Existing teams lost their original owners")
@@ -77,6 +140,8 @@ def main():
                 connections.close_all()
 
         try:
+            from django.contrib.auth.models import User
+            check_catalog_races(User.objects.get(pk=users[0].pk))
             with ThreadPoolExecutor(max_workers=2) as pool:
                 results = [pool.submit(login) for _ in range(2)]
                 first, second = [future.result() for future in results]

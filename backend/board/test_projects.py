@@ -62,8 +62,11 @@ class Projects(TestCase):
         row.save()
         self.send(project + "/boards/", name="Allowed")
         self.client.logout()
-        self.client.post("/api/join/auth/guest/")
+        self.assertEqual(self.client.post("/api/join/auth/guest/").status_code, 200)
         self.assertEqual(self.client.get(self.url).status_code, 403)
+        self.send(headers={}, name="Guest", status=403)
+        self.send(project + "/", "patch", 403, headers={}, archived=True)
+        self.send(project + "/boards/", headers={}, name="Guest", status=403)
 
     def board(self, name="Design", scope=None):
         project = self.send(name=name, headers=scope)["id"]
@@ -106,6 +109,11 @@ class Projects(TestCase):
         _, headers = self.board()
         url = "/api/join/tasks/"
         selection = {"HTTP_X_JOIN_BOARD": headers["HTTP_X_JOIN_BOARD"]}
+        second = Team.objects.create(name="Other team")
+        Membership.objects.create(team=second, user=self.user, role="owner")
+        wrong = {**selection, "HTTP_X_JOIN_TEAM": str(second.pk)}
+        self.assertEqual(self.client.get(url, **wrong).status_code, 403)
+        self.assertEqual(self.client.post(url, **wrong).status_code, 403)
         self.assertEqual(self.client.get(url, **selection).status_code, 403)
         self.assertEqual(self.client.get(url, HTTP_X_JOIN_BOARD="invalid").status_code, 403)
         self.assertEqual(self.client.get(url, HTTP_X_JOIN_BOARD="").status_code, 403)

@@ -55,7 +55,9 @@ export function updateBoard(projects: Project[]) {
 }
 
 export function selectTeam(team?: Team, refresh = false) {
-  if (!refresh || team?.id !== activeTeam()) selectBoard();
+  const lostAccess = refresh && !!activeTeam() && !team;
+  if (!refresh || (team?.id ?? null) !== activeTeam()) selectBoard();
+  if (lostAccess) unavailable.set(true);
   if (team) {
     sessionStorage.setItem('joinTeam', team.id);
     sessionStorage.setItem('joinTeamName', team.name);
