@@ -17,9 +17,16 @@
       </button>
 
       <div class="dropdown-menu" [class.show]="isMenuOpen">
-        <a routerLink="/help" class="dropdown-item help-dropdown-item" (click)="closeMenu()">Help</a>
+        @if (authService.member()) {
+          <a routerLink="/profile" class="dropdown-item" (click)="closeMenu()">My profile</a>
+        }
+        <a routerLink="/help" class="dropdown-item help-dropdown-item" (click)="closeMenu()"
+          >Help</a
+        >
         <a routerLink="/legal-notice" class="dropdown-item" (click)="closeMenu()">Legal Notice</a>
-        <a routerLink="/privacy-policy" class="dropdown-item" (click)="closeMenu()">Privacy Policy</a>
+        <a routerLink="/privacy-policy" class="dropdown-item" (click)="closeMenu()"
+          >Privacy Policy</a
+        >
         <button type="button" class="dropdown-item logout-btn" (click)="logout()">Log out</button>
       </div>
     </div>

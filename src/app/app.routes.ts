@@ -1,8 +1,23 @@
-import { Routes } from '@angular/router';
+import { inject } from '@angular/core';
+import { AuthService } from './core/services/auth-service';
+import { Router, Routes } from '@angular/router';
 import { authGuard } from './core/services/auth.guard';
 
 /** Top-level route table; all pages except login/signup/help/legal require authentication. */
 export const routes: Routes = [
+  {
+    path: 'profile',
+    loadComponent: () => import('./account/account').then((m) => m.Account),
+    canActivate: [
+      async () => {
+        const auth = inject(AuthService),
+          router = inject(Router);
+        await auth.ready;
+        return auth.member() || router.createUrlTree(['/login']);
+      },
+    ],
+  },
+
   {
     path: '',
     redirectTo: 'login',

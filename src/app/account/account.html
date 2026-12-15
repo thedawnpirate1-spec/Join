@@ -1,0 +1,57 @@
+<section>
+  @if (mode === 'profile') {
+    <a routerLink="/summary">Back to summary</a>
+    <h1>My profile</h1>
+    @if (!removing()) {
+      <form (ngSubmit)="submit('profile')">
+        <label
+          >Display name<input
+            name="name"
+            [(ngModel)]="name"
+            maxlength="150"
+            required
+            autocomplete="name"
+        /></label>
+        <button [disabled]="busy() || !name.trim()">Save name</button>
+      </form>
+      <hr />
+      <button class="danger" [disabled]="busy()" (click)="removing.set(true); message.set('')">
+        Delete account
+      </button>
+    } @else {
+      <h2>Delete account?</h2>
+      <p>
+        This permanently deletes your account, tasks, subtasks and contacts. The old shared archive
+        is separate.
+      </p>
+      <form (ngSubmit)="submit('delete')">
+        <label
+          >Current password<input
+            type="password"
+            name="password"
+            [(ngModel)]="password"
+            autocomplete="current-password"
+            required
+        /></label>
+        <label
+          >Type DELETE to confirm<input
+            name="confirmation"
+            [(ngModel)]="confirmation"
+            required
+            autocomplete="off"
+        /></label>
+        <button class="danger" [disabled]="busy() || !password || confirmation !== 'DELETE'">
+          Permanently delete account
+        </button>
+        <button
+          type="button"
+          [disabled]="busy()"
+          (click)="removing.set(false); password = ''; confirmation = ''; message.set('')"
+        >
+          Cancel
+        </button>
+      </form>
+    }
+  }
+  <p role="status">{{ message() }}</p>
+</section>

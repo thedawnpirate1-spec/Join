@@ -45,12 +45,7 @@ export class Summary implements OnInit {
    * Determines if the currently logged in user is a guest user.
    */
   get isGuest(): boolean {
-    return (
-      !this.userName ||
-      this.userName === 'Guest User' ||
-      this.userName === 'Guest' ||
-      this.userName === 'User'
-    );
+    return !this.authService.member();
   }
 
   /**

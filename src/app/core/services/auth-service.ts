@@ -8,6 +8,7 @@ export class AuthService {
   private tasks = inject(TaskService);
   private contacts = inject(ContactService);
   private name = signal<string | null>(null);
+  readonly member = signal(false);
   readonly isLoggedIn = computed(() => this.name() !== null);
   readonly userName = computed(() => this.name() ?? 'Guest User');
   readonly userInitials = computed(() =>
@@ -22,7 +23,9 @@ export class AuthService {
 
   private async restore() {
     try {
-      this.name.set((await api<{ name: string | null }>('auth/session/')).name);
+      const session = await api<{ name: string | null; member: boolean }>('auth/session/');
+      this.name.set(session.name);
+      this.member.set(session.member);
     } catch {
       this.name.set(null);
     }
@@ -42,11 +45,21 @@ export class AuthService {
     const session = await api<{ name: string }>(`auth/${kind}/`, 'POST', body);
     this.clearCaches();
     this.name.set(session.name);
+    this.member.set(kind === 'login');
   }
 
   async signUp(email: string, password: string, name: string) {
     await api('auth/session/');
     await api('auth/signup/', 'POST', { email, password, name });
+  }
+
+  rename(name: string) {
+    this.name.set(name);
+  }
+  async deleteAccount(password: string, confirmation: string) {
+    await api('auth/delete/', 'POST', { password, confirmation });
+    this.clearCaches();
+    this.name.set(null);
   }
 
   async logout() {
@@ -56,6 +69,7 @@ export class AuthService {
   }
 
   private clearCaches() {
+    this.member.set(false);
     this.tasks.clearCache();
     this.contacts.clearCache();
   }
