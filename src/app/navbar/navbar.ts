@@ -1,3 +1,4 @@
+import { readOnly } from '../core/services/workspace';
 import { Component, inject } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
 import { AuthService } from '../core/services/auth-service';
@@ -10,5 +11,6 @@ import { AuthService } from '../core/services/auth-service';
   styleUrl: './navbar.scss',
 })
 export class Navbar {
+  readonly readOnly = readOnly;
   authService = inject(AuthService);
 }

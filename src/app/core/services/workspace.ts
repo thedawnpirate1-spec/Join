@@ -21,6 +21,7 @@ export interface Team {
 }
 
 export const activeTeam = signal(sessionStorage.getItem('joinTeam'));
+export const readOnly = signal(false);
 export const activeName = signal(sessionStorage.getItem('joinTeamName'));
 
 export function selectTeam(team?: Team) {
@@ -31,6 +32,7 @@ export function selectTeam(team?: Team) {
     sessionStorage.removeItem('joinTeam');
     sessionStorage.removeItem('joinTeamName');
   }
+  readOnly.set(team?.role === 'viewer');
   activeTeam.set(team?.id ?? null);
   activeName.set(team?.name ?? null);
 }

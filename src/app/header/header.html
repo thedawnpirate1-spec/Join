@@ -12,7 +12,11 @@
         [title]="activeName() || 'Private board'"
       >
         <span>Workspaces</span
-        ><strong>{{ activeName() ? 'Team · ' + activeName() : 'Private board' }}</strong></a
+        ><strong>{{
+          activeName()
+            ? (readOnly() ? 'Read only' : 'Team') + ' · ' + activeName()
+            : 'Private board'
+        }}</strong></a
       >
     }
     @if (showHelpButton()) {

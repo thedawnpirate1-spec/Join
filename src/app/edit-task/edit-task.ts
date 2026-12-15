@@ -1,3 +1,4 @@
+import { readOnly } from '../core/services/workspace';
 import {
   signal,
   ChangeDetectorRef,
@@ -38,6 +39,7 @@ import { getCategoryDisplayLabel, getPriorityDisplayLabel } from '../core/utils/
   styleUrl: './edit-task.scss',
 })
 export class EditTask implements OnInit {
+  readonly readOnly = readOnly;
   private taskService = inject(TaskService);
   private subtaskService = inject(SubtaskService);
   private contactService = inject(ContactService);
@@ -57,7 +59,7 @@ export class EditTask implements OnInit {
         : status === 404
           ? 'This item no longer exists. Close and refresh the board.'
           : status === 403
-            ? 'You no longer have access. Please sign in again.'
+            ? 'Your permissions may have changed. Copy unsaved edits and refresh the board.'
             : 'Could not complete the request. Check your connection and try again.',
     );
     if ([403, 404, 409].includes(status ?? 0)) {

@@ -1,3 +1,4 @@
+import { readOnly } from '../core/services/workspace';
 import { ToastService } from '../core/services/toast.service';
 import { Component, OnInit, inject, ChangeDetectorRef } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -18,6 +19,7 @@ import { Avatar } from '../shared/avatar/avatar';
   styleUrl: './contacts.scss',
 })
 export class Contacts implements OnInit {
+  readonly readOnly = readOnly;
   private feedback = inject(ToastService);
   private contactService = inject(ContactService);
   private router = inject(Router);

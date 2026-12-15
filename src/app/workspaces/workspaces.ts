@@ -38,6 +38,17 @@ export class Workspaces {
     });
   }
 
+  private async refresh() {
+    const teams = await api<Team[]>('teams/');
+    this.teams.set(teams);
+    const id = activeTeam();
+    if (id) {
+      const current = teams.find((team) => team.id === id);
+      if (current) selectTeam(current);
+      else this.auth.leftTeam(id);
+    }
+  }
+
   async run(action: () => Promise<string | void>) {
     if (this.busy()) return;
     this.busy.set(true);
@@ -45,7 +56,7 @@ export class Workspaces {
     try {
       const result = await action();
       if (result === undefined) return;
-      this.teams.set(await api<Team[]>('teams/'));
+      await this.refresh();
       this.message.set(result);
     } catch (error) {
       this.message.set(
@@ -60,7 +71,7 @@ export class Workspaces {
       }
       if (!this.teams().length) {
         try {
-          this.teams.set(await api<Team[]>('teams/'));
+          await this.refresh();
         } catch {
           this.message.set('Could not load workspaces. Reload the page to try again.');
         }

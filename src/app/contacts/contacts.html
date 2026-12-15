@@ -1,11 +1,13 @@
 <div class="contacts-container">
   <div class="contacts-sidebar" [class.mobile-hidden]="showDetailsMobile">
-    <div class="sidebar-header">
-      <button class="add-contact-btn-desktop" (click)="openAddModal()">
-        Add new contact
-        <img src="Assets/icons/add-contact-icon.svg" alt="" class="add-task-icon" />
-      </button>
-    </div>
+    @if (!readOnly()) {
+      <div class="sidebar-header">
+        <button class="add-contact-btn-desktop" (click)="openAddModal()">
+          Add new contact
+          <img src="Assets/icons/add-contact-icon.svg" alt="" class="add-task-icon" />
+        </button>
+      </div>
+    }
 
     <div class="contacts-scroll-area">
       @for (letter of letters; track letter) {
@@ -85,19 +87,21 @@
                   <span class="you-label">(You)</span>
                 }
               </h2>
-              <div class="detail-actions">
-                <button
-                  class="action-btn edit-btn"
-                  (click)="openEditModal(selectedContact, $event)"
-                >
-                  <img src="Assets/icons/pen-icon.svg" alt="" class="action-icon" />
-                  Edit
-                </button>
-                <button class="action-btn delete-btn" (click)="deleteSelectedContact()">
-                  <img src="Assets/icons/delete-icon.svg" alt="" class="action-icon" />
-                  Delete
-                </button>
-              </div>
+              @if (!readOnly()) {
+                <div class="detail-actions">
+                  <button
+                    class="action-btn edit-btn"
+                    (click)="openEditModal(selectedContact, $event)"
+                  >
+                    <img src="Assets/icons/pen-icon.svg" alt="" class="action-icon" />
+                    Edit
+                  </button>
+                  <button class="action-btn delete-btn" (click)="deleteSelectedContact()">
+                    <img src="Assets/icons/delete-icon.svg" alt="" class="action-icon" />
+                    Delete
+                  </button>
+                </div>
+              }
             </div>
           </div>
         </div>
@@ -123,44 +127,52 @@
     }
   </div>
 
-  <button class="add-contact-fab" (click)="openAddModal()" [class.hidden]="showDetailsMobile">
-    <img src="Assets/icons/add-contact-icon.svg" alt="Add Contact" class="fab-icon" />
-  </button>
+  @if (!readOnly()) {
+    <button class="add-contact-fab" (click)="openAddModal()" [class.hidden]="showDetailsMobile">
+      <img src="Assets/icons/add-contact-icon.svg" alt="Add Contact" class="fab-icon" />
+    </button>
 
-  <button
-    class="options-fab"
-    (click)="toggleMobileMenu($event)"
-    [class.visible]="showDetailsMobile"
-  >
-    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <circle cx="12" cy="5" r="2.5" fill="white" />
-      <circle cx="12" cy="12" r="2.5" fill="white" />
-      <circle cx="12" cy="19" r="2.5" fill="white" />
-    </svg>
-  </button>
+    <button
+      class="options-fab"
+      (click)="toggleMobileMenu($event)"
+      [class.visible]="showDetailsMobile"
+    >
+      <svg
+        width="24"
+        height="24"
+        viewBox="0 0 24 24"
+        fill="none"
+        xmlns="http://www.w3.org/2000/svg"
+      >
+        <circle cx="12" cy="5" r="2.5" fill="white" />
+        <circle cx="12" cy="12" r="2.5" fill="white" />
+        <circle cx="12" cy="19" r="2.5" fill="white" />
+      </svg>
+    </button>
 
-  @if (isMobileMenuOpen && showDetailsMobile) {
-    <div class="mobile-menu-backdrop" (click)="closeMobileMenu()"></div>
-    <div class="mobile-options-menu">
-      <button class="menu-item" (click)="openEditModal(selectedContact!, $event)">
-        <img src="Assets/icons/pen-icon.svg" alt="" class="menu-icon" />
-        <span>Edit</span>
-      </button>
-      <button class="menu-item" (click)="deleteSelectedContact()">
-        <img src="Assets/icons/delete-icon.svg" alt="" class="menu-icon" />
-        <span>Delete</span>
-      </button>
-    </div>
-  }
+    @if (isMobileMenuOpen && showDetailsMobile) {
+      <div class="mobile-menu-backdrop" (click)="closeMobileMenu()"></div>
+      <div class="mobile-options-menu">
+        <button class="menu-item" (click)="openEditModal(selectedContact!, $event)">
+          <img src="Assets/icons/pen-icon.svg" alt="" class="menu-icon" />
+          <span>Edit</span>
+        </button>
+        <button class="menu-item" (click)="deleteSelectedContact()">
+          <img src="Assets/icons/delete-icon.svg" alt="" class="menu-icon" />
+          <span>Delete</span>
+        </button>
+      </div>
+    }
 
-  @if (isDialogOpen) {
-    <app-contact-dialog
-      [mode]="dialogMode"
-      [contact]="dialogContact"
-      (close)="closeDialog()"
-      (saved)="onDialogSaved($event)"
-      (deleted)="onDialogDeleted()"
-    ></app-contact-dialog>
+    @if (isDialogOpen) {
+      <app-contact-dialog
+        [mode]="dialogMode"
+        [contact]="dialogContact"
+        (close)="closeDialog()"
+        (saved)="onDialogSaved($event)"
+        (deleted)="onDialogDeleted()"
+      ></app-contact-dialog>
+    }
   }
 
   <div class="success-toast-overlay" [class.show]="showSuccessToast">

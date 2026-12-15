@@ -1,3 +1,4 @@
+import { readOnly } from '../core/services/workspace';
 import {
   CdkDrag,
   CdkDragDrop,
@@ -23,6 +24,7 @@ import { EditTask } from '../edit-task/edit-task';
   styleUrl: './board.scss',
 })
 export class Board implements OnInit {
+  readonly readOnly = readOnly;
   private taskService = inject(TaskService);
   private toast = inject(ToastService);
   savingOrder = false;

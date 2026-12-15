@@ -7,10 +7,9 @@
   tabindex="-1"
   cdkTrapFocus
   [cdkTrapFocusAutoCapture]="true"
-  cdkFocusInitial
-  (keydown.escape)="onClose()"
+  (document:keydown.escape)="onClose()"
 >
-  <div class="dialog-scroll">
+  <div class="dialog-scroll" tabindex="-1" cdkFocusInitial>
     @if (error()) {
       <p role="alert">{{ error() }}</p>
       @if (!task) {
@@ -35,20 +34,27 @@
 
       <div class="detail-row">
         <label class="detail-label" for="task-status">Status</label>
-        <select id="task-status" class="form-input" [(ngModel)]="status" [disabled]="moving()">
+        <select
+          id="task-status"
+          class="form-input"
+          [(ngModel)]="status"
+          [disabled]="readOnly() || moving()"
+        >
           <option value="todo">To do</option>
           <option value="in_progress">In progress</option>
           <option value="await_feedback">Await feedback</option>
           <option value="done">Done</option>
         </select>
-        <button
-          type="button"
-          class="footer-btn"
-          [disabled]="moving() || task.status === status"
-          (click)="move()"
-        >
-          Move
-        </button>
+        @if (!readOnly()) {
+          <button
+            type="button"
+            class="footer-btn"
+            [disabled]="moving() || task.status === status"
+            (click)="move()"
+          >
+            Move
+          </button>
+        }
       </div>
       @if (task.description) {
         <p class="task-description">{{ task.description }}</p>
@@ -136,7 +142,13 @@
           <span class="detail-label">Subtasks</span>
           <div class="subtask-list">
             @for (subtask of subtasks; track subtask.id) {
-              <button type="button" class="subtask-row" (click)="toggleSubtask(subtask)">
+              <button
+                type="button"
+                class="subtask-row"
+                [disabled]="readOnly()"
+                [attr.aria-pressed]="subtask.done"
+                (click)="toggleSubtask(subtask)"
+              >
                 <img
                   [src]="
                     subtask.done
@@ -153,17 +165,19 @@
         </div>
       }
 
-      <div class="dialog-footer">
-        <button type="button" class="footer-btn" (click)="deleteTask()">
-          <img src="Assets/icons/delete-icon.svg" alt="" class="footer-icon" />
-          Delete
-        </button>
-        <div class="footer-divider"></div>
-        <button type="button" class="footer-btn" (click)="startEdit()">
-          <img src="Assets/icons/pen-icon.svg" alt="" class="footer-icon" />
-          Edit
-        </button>
-      </div>
+      @if (!readOnly()) {
+        <div class="dialog-footer">
+          <button type="button" class="footer-btn" (click)="deleteTask()">
+            <img src="Assets/icons/delete-icon.svg" alt="" class="footer-icon" />
+            Delete
+          </button>
+          <div class="footer-divider"></div>
+          <button type="button" class="footer-btn" (click)="startEdit()">
+            <img src="Assets/icons/pen-icon.svg" alt="" class="footer-icon" />
+            Edit
+          </button>
+        </div>
+      }
     }
 
     @if (task && isEditMode) {
