@@ -1,12 +1,13 @@
+import { TitleCasePipe } from '@angular/common';
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AuthService } from '../core/services/auth-service';
-import { activeTeam, Team, selectTeam } from '../core/services/workspace';
+import { activeTeam, Team, Person, selectTeam } from '../core/services/workspace';
 import { api } from '../core/services/api';
 
 @Component({
   selector: 'app-workspaces',
-  imports: [FormsModule],
+  imports: [FormsModule, TitleCasePipe],
   templateUrl: './workspaces.html',
   styleUrl: './workspaces.scss',
 })
@@ -52,7 +53,7 @@ export class Workspaces {
           ? error.message
           : 'Please check your details and try again.',
       );
-      if ((error as { status?: number }).status === 409) {
+      if ([403, 409].includes((error as { status?: number }).status ?? 0)) {
         this.leaving.set('');
         this.confirmation = '';
         this.teams.set([]);
@@ -88,6 +89,35 @@ export class Workspaces {
     this.email = '';
     this.leaving.set('');
     this.confirmation = '';
+  }
+
+  change(team: Team, person: Person, action: string) {
+    if (
+      action === 'transfer' &&
+      !confirm(
+        'Transfer ownership to ' +
+          person.name +
+          '? You will become a member and all pending invitations will be revoked.',
+      )
+    )
+      return;
+    if (
+      action === 'remove' &&
+      !confirm('Remove ' + person.name + ' from ' + team.name + '? They will lose board access.')
+    )
+      return;
+    void this.run(async () => {
+      await api('teams/' + team.id + '/manage/', 'POST', {
+        target: person.id,
+        action,
+        roster: team.roster,
+      });
+      return action === 'remove'
+        ? 'Member removed.'
+        : action === 'transfer'
+          ? 'Ownership transferred.'
+          : 'Role updated.';
+    });
   }
 
   invite(team: Team, revoke?: string) {

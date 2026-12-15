@@ -61,7 +61,7 @@ export class Account {
         (error as { status?: number }).status === 429
           ? 'Too many attempts. Try again later.'
           : (error as { status?: number }).status === 409
-            ? 'In Workspaces, delete teams where you are the only member or wait for another member to join.'
+            ? 'In Workspaces, delete solo teams and transfer ownership if only viewers would remain.'
             : action === 'delete'
               ? 'Check your password and type DELETE to confirm.'
               : action === 'profile'

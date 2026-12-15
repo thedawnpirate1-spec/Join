@@ -1,6 +1,17 @@
 import { signal } from '@angular/core';
 
+export type Role = 'owner' | 'admin' | 'member' | 'viewer';
+export interface Person {
+  id: number;
+  name: string;
+  role: Role;
+  self: boolean;
+}
+
 export interface Team {
+  people: Person[];
+  successor: string | null;
+  role: Role;
   id: string;
   name: string;
   owner: boolean;

@@ -7,8 +7,9 @@
       <h2>Team invitation</h2>
       @if (preview(); as info) {
         <p>
-          {{ info.owner }} invited you to <strong>{{ info.name }}</strong
-          >. Members can see your display name and edit shared tasks and contacts.
+          The team invited you to <strong>{{ info.name }}</strong
+          >. The owner is {{ info.owner }}. You join as a member and can edit shared tasks and
+          contacts. Your display name is visible to the team.
         </p>
         <button [disabled]="busy()" (click)="accept()">Join team</button>
       }
@@ -40,9 +41,8 @@
         <div>
           <h3>{{ team.name }}</h3>
           <small
-            >{{ active() === team.id ? 'Current workspace · ' : ''
-            }}{{ team.owner ? 'Owner' : 'Member' }} · {{ team.members.length }}
-            {{ team.members.length === 1 ? 'person' : 'people' }}</small
+            >{{ active() === team.id ? 'Current workspace · ' : '' }}{{ team.role | titlecase }} ·
+            {{ team.members.length }} {{ team.members.length === 1 ? 'person' : 'people' }}</small
           >
         </div>
         <div class="actions">
@@ -60,12 +60,56 @@
       @if (expanded() === team.id) {
         <hr />
         <h3>Members</h3>
+        <small
+          >Viewers can read the board. Members can edit it. Admins also manage invitations, members
+          and viewers. Only the owner can appoint admins or transfer ownership.</small
+        >
         <ul>
-          @for (member of team.members; track $index) {
-            <li>{{ member }} {{ $first ? ' · Owner' : '' }}</li>
+          @for (person of team.people; track person.id) {
+            <li class="row">
+              <div>
+                <strong>{{ person.name }}{{ person.self ? ' (you)' : '' }}</strong>
+                <small> #{{ person.id }} &middot; {{ person.role | titlecase }}</small>
+              </div>
+              @if (
+                !person.self &&
+                (team.owner ||
+                  (team.role === 'admin' && (person.role === 'viewer' || person.role === 'member')))
+              ) {
+                <div class="actions">
+                  <select
+                    #choice="ngModel"
+                    [ngModel]="''"
+                    [attr.aria-label]="'Action for ' + person.name + ' #' + person.id"
+                    [disabled]="busy()"
+                  >
+                    <option value="">Choose action</option>
+                    @if (person.role !== 'viewer') {
+                      <option value="viewer">Make viewer</option>
+                    }
+                    @if (person.role !== 'member') {
+                      <option value="member">Make member</option>
+                    }
+                    @if (team.owner) {
+                      @if (person.role !== 'admin') {
+                        <option value="admin">Make admin</option>
+                      }
+                      <option value="transfer">Transfer ownership</option>
+                    }
+                    <option value="remove">Remove from team</option>
+                  </select>
+                  <button
+                    [disabled]="busy() || !choice.value"
+                    (click)="change(team, person, choice.value); choice.reset('')"
+                  >
+                    Apply
+                  </button>
+                </div>
+              }
+            </li>
           }
         </ul>
-        @if (team.owner) {
+        @if (team.owner || team.role === 'admin') {
           <form (ngSubmit)="invite(team)" #invitation="ngForm">
             <label
               >Invite by email<input
@@ -103,14 +147,22 @@
             <p>
               You will lose access to this team.
               @if (team.owner) {
-                {{ team.members[1] }} will become owner and pending invitations will be revoked.
+                @if (team.successor) {
+                  {{ team.successor }} will become owner and pending invitations will be revoked.
+                } @else {
+                  Transfer ownership before leaving a team of viewers.
+                }
               }
             </p>
           }
           <div class="actions">
             <button
               class="danger"
-              [disabled]="busy() || (team.members.length === 1 && confirmation !== 'DELETE')"
+              [disabled]="
+                busy() ||
+                (team.owner && team.members.length > 1 && !team.successor) ||
+                (team.members.length === 1 && confirmation !== 'DELETE')
+              "
               (click)="leave(team)"
             >
               Confirm {{ team.members.length === 1 ? 'deletion' : 'exit' }}

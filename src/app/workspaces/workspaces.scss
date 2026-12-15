@@ -21,6 +21,18 @@ h2,
 h3 {
   margin: 0 0 6px;
 }
+ul {
+  padding: 0;
+}
+li {
+  padding: 12px 0;
+  border-bottom: 1px solid #dfe6ef;
+}
+select {
+  background: white;
+  color: inherit;
+  max-width: 100%;
+}
 p,
 li {
   line-height: 1.55;
@@ -61,6 +73,7 @@ label {
   min-width: 0;
   flex: 1 1 200px;
 }
+select,
 input,
 button {
   box-sizing: border-box;
