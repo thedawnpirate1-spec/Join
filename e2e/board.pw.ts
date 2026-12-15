@@ -29,17 +29,8 @@ test('guest saves a card and sees it after a reload', async ({ page }) => {
 test('member signs up, logs in and saves a card on the separate board', async ({ page }) => {
   const email = 'board-' + Date.now() + '@example.com';
   const password = 'Test-only-123!';
-  await page.goto('/join/signup');
-  await page.getByPlaceholder('Name', { exact: true }).fill('Test Member');
-  await page.getByPlaceholder('Email').fill(email);
-  await page.locator('label[for="privacy-checkbox"]').click();
-  await page.getByRole('button', { name: 'Sign up' }).click();
-  await expect(page.getByText(/Check your inbox/)).toBeVisible();
-  await openMail(page, email, 'Activate account', password);
-  await page.getByText('Back to login').click();
-  await page.getByPlaceholder('Email').fill(email);
-  await page.getByPlaceholder('Password', { exact: true }).fill(password);
-  await page.getByRole('button', { name: 'Log in', exact: true }).click();
+  await register(page, email, password);
+  await login(page, email, password);
   await saveTask(page, 'Check member persistence');
   await expect(page.getByText('Plan the portfolio relaunch')).toHaveCount(0);
 });
@@ -63,3 +54,77 @@ async function openMail(page: Page, email: string, button: string, password: str
   await page.getByRole('button', { name: button }).click();
   await expect(page.getByRole('status')).toContainText(/Email confirmed|Password changed/);
 }
+
+async function register(page: Page, email: string, password: string) {
+  await page.goto('/join/signup');
+  await page.getByPlaceholder('Name', { exact: true }).fill('Test Member');
+  await page.getByPlaceholder('Email').fill(email);
+  await page.locator('label[for="privacy-checkbox"]').click();
+  await page.getByRole('button', { name: 'Sign up' }).click();
+  await expect(page.getByText(/Check your inbox/)).toBeVisible();
+  await openMail(page, email, 'Activate account', password);
+  await page.getByText('Back to login').click();
+}
+
+async function login(page: Page, email: string, password: string) {
+  await page.getByPlaceholder('Email').fill(email);
+  await page.getByPlaceholder('Password', { exact: true }).fill(password);
+  await page.getByRole('button', { name: 'Log in', exact: true }).click();
+
+  await expect(page).toHaveURL(/\/summary$/);
+}
+
+async function profile(page: Page) {
+  await page.getByTitle('User Profile').click();
+  await page.getByRole('link', { name: 'My profile' }).click();
+  await expect(page.getByLabel('Display name')).toBeVisible();
+}
+
+async function logout(page: Page) {
+  await page.getByTitle('User Profile').click();
+  await page.getByRole('button', { name: 'Log out' }).click();
+  await expect(page).toHaveURL(/\/login$/);
+}
+
+test('two members switch boards, reset a password and remove only one account', async ({
+  page,
+}) => {
+  test.setTimeout(60000);
+  const first = 'first-' + Date.now() + '@example.com';
+  const second = 'second-' + Date.now() + '@example.com';
+  const password = 'Private-test-1234';
+  const changed = 'Updated-test-4567';
+  await register(page, first, password);
+  await login(page, first, password);
+  await saveTask(page, 'First private task');
+  await logout(page);
+  await register(page, second, password);
+  await login(page, second, password);
+  await saveTask(page, 'Second private task');
+  await expect(page.getByText('First private task')).toHaveCount(0);
+  await profile(page);
+  await page.getByLabel('Display name').fill('New Member');
+  await page.getByRole('button', { name: 'Save name' }).click();
+  await expect(page.getByText('Name saved.')).toBeVisible();
+  await logout(page);
+  await page.getByText('Forgot password?').click();
+  await page.getByLabel('Email', { exact: true }).fill(second);
+  await page.getByRole('button', { name: 'Send reset link' }).click();
+  await expect(page.getByText(/If an active account/)).toBeVisible();
+  await openMail(page, second, 'Save password', changed);
+  await page.getByText('Back to login').click();
+  await login(page, second, changed);
+  await profile(page);
+  await expect(page.getByLabel('Display name')).toHaveValue('New Member');
+  await page.getByRole('button', { name: 'Delete account' }).click();
+  const remove = page.getByRole('button', { name: 'Permanently delete account' });
+  await expect(remove).toBeDisabled();
+  await page.getByLabel('Current password').fill(changed);
+  await page.getByLabel('Type DELETE').fill('DELETE');
+  await remove.click();
+  await expect(page).toHaveURL(/\/login$/);
+  await login(page, first, password);
+  await page.getByRole('link', { name: /Board/i }).click();
+  await expect(page.getByText('First private task')).toBeVisible();
+  await expect(page.getByText('Second private task')).toHaveCount(0);
+});
