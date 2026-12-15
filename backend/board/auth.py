@@ -13,7 +13,7 @@ from rest_framework.views import APIView
 from .links import redeem, request_link, signup
 from .demo import refresh_guest_board
 from .models import Contact, Invitation, Task, Team
-from .teams import leave_shared
+from .teams import leave_shared, successor_for
 from .workspaces import current_workspace, personal_key
 
 
@@ -100,8 +100,9 @@ def manage_account(request, operation):
     if not user.check_password(form.validated_data["password"]):
         raise AuthenticationFailed()
     teams = list(Team.objects.filter(memberships__user=user))
-    if any(team.memberships.count() == 1 for team in teams):
-        return Response({"detail": "Resolve solo workspaces first."}, status=409)
+    for team in teams:
+        if team.memberships.filter(user=user, role="owner").exists() and not successor_for(team.memberships.all()):
+            return Response({"detail": "Transfer ownership or delete solo teams first."}, status=409)
     for team in teams:
         leave_shared(team, user)
     Invitation.objects.filter(email=user.email.lower()).delete()

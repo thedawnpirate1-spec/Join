@@ -20,8 +20,8 @@ class Teams(TestCase):
         self.team = response.json()["id"]
         self.headers = {"HTTP_X_JOIN_TEAM": self.team}
 
-    def post(self, action, **data):
-        return self.client.post(self.url + action, data, content_type="application/json")
+    def post(self, path, **data):
+        return self.client.post(self.url + path, data, content_type="application/json")
 
     def test_workspace_selection(self):
         self.assertEqual(self.post("", name=" ").status_code, 400)
@@ -79,7 +79,7 @@ class Teams(TestCase):
             self.assertEqual(response.status_code, 409)
         self.assertEqual(self.client.get(self.url).json()[0]["pending"], [])
 
-    def test_pending_addresses_are_only_visible_to_owner(self):
+    def test_pending_addresses_are_hidden_from_members(self):
         token = self.invite()
         self.client.force_login(self.other)
         self.post("accept/", token=token)
@@ -221,3 +221,55 @@ class Teams(TestCase):
         row.save()
         self.assertEqual(self.client.post(self.tasks, data, content_type="application/json",
                                           **self.headers).status_code, 201)
+
+    def test_management_boundaries(self):
+        from .models import Membership
+        admin = Membership.objects.create(team_id=self.team, user=self.other, role="admin")
+        peer = Membership.objects.create(team_id=self.team, user=User.objects.create_user("peer"), role="admin")
+        target = Membership.objects.create(team_id=self.team, user=User.objects.create_user("target"))
+        owner = Membership.objects.get(team_id=self.team, role="owner")
+        foreign = Membership.objects.get(team_id=self.post("", name="Other").json()["id"])
+        self.client.force_login(self.other)
+        url = self.team + "/manage/"
+        roster = self.client.get(self.url).json()[0]["roster"]
+        for row, action in [(admin, "transfer"), (peer, "member"), (owner, "remove"),
+                            (target, "admin"), (target, "transfer"), (foreign, "viewer")]:
+            self.assertEqual(self.post(url, target=row.pk, action=action, roster=roster).status_code, 403)
+        self.assertEqual(self.post(url, target=target.pk, action="viewer", roster=roster).status_code, 204)
+        self.assertEqual(self.post(url, target=target.pk, action="remove", roster=roster).status_code, 409)
+        self.assertEqual(self.post(self.team + "/invite/", email="new@example.com").status_code, 201)
+        team = self.client.get(self.url).json()[0]
+        self.assertEqual(team["pending"], ["new@example.com"])
+        self.assertEqual(self.post(url, target=target.pk, action="remove", roster=team["roster"]).status_code, 204)
+        self.client.force_login(target.user)
+        self.assertEqual(self.client.get(self.tasks, **self.headers).status_code, 403)
+        self.client.force_login(self.owner)
+        team = self.client.get(self.url).json()[0]
+        self.assertEqual(self.post(url, target=admin.pk, action="transfer", roster=team["roster"]).status_code, 204)
+        self.assertEqual(self.client.get(self.url).json()[0]["role"], "member")
+        self.client.force_login(self.other)
+        team = self.client.get(self.url).json()[0]
+        self.assertEqual((team["role"], team["pending"]), ("owner", []))
+        self.assertEqual(self.post(url, target=owner.pk, action="admin", roster=team["roster"]).status_code, 204)
+
+    def test_no_implicit_viewer_promotion(self):
+        from .models import Membership
+        Membership.objects.create(team_id=self.team, user=self.other, role="viewer")
+        team = self.client.get(self.url).json()[0]
+        self.assertEqual(self.post(self.team + "/leave/", roster=team["roster"]).status_code, 409)
+        self.assertTrue(self.client.get(self.url).json()[0]["owner"])
+
+    def test_admin_losing_access_during_delivery_cannot_create_invitation(self):
+        from .models import Membership
+        admin = Membership.objects.create(team_id=self.team, user=self.other, role="admin")
+        self.client.force_login(self.other)
+
+        def demote(*args):
+            admin.role = "member"
+            admin.save()
+            return 1
+
+        with patch("board.teams.send_mail", side_effect=demote):
+            self.assertEqual(self.post(self.team + "/invite/", email="new@example.com").status_code, 409)
+        self.client.force_login(self.owner)
+        self.assertEqual(self.client.get(self.url).json()[0]["pending"], [])

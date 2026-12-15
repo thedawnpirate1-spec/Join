@@ -4,7 +4,6 @@ import secrets
 from django.conf import settings
 from django.core.mail import send_mail
 from django.db import transaction
-from django.db.models import OuterRef, Subquery
 from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.throttling import ScopedRateThrottle
@@ -21,6 +20,13 @@ class TeamName(serializers.Serializer):
     name = serializers.CharField(max_length=80)
 
 
+MANAGERS = ("owner", "admin")
+
+
+def successor_for(members):
+    return next((m for m in members if m.role in ("admin", "member")), None)
+
+
 def roster_version(members):
     return digest(",".join(f"{member.pk}:{member.role}" for member in members))
 
@@ -28,14 +34,19 @@ def roster_version(members):
 def describe(team, user, members=None, pending=None):
     if members is None:
         members = list(team.memberships.select_related("user"))
-    owner = next(m for m in members if m.user_id == user.pk).role == "owner"
-    if owner and pending is None:
+    actor = next(m for m in members if m.user_id == user.pk)
+    successor = successor_for(members)
+    if actor.role in MANAGERS and pending is None:
         pending = list(team.invitations.filter(expires__gt=timezone.now()).values_list("email", flat=True))
     return {
         "id": str(team.pk), "name": team.name,
-        "owner": owner,
+        "owner": actor.role == "owner",
+        "role": actor.role,
+        "successor": successor.user.first_name if successor else None,
+        "people": [{"id": m.pk, "name": m.user.first_name, "role": m.role, "self": m.pk == actor.pk}
+                   for m in members],
         "roster": roster_version(members),
-        "pending": pending if owner else [],
+        "pending": pending if actor.role in MANAGERS else [],
         "members": [m.user.first_name for m in members],
     }
 
@@ -50,12 +61,10 @@ class TeamsView(APIView):
         groups = {}
         for member in rows.order_by("team__name", "team_id", "id"):
             groups.setdefault(member.team_id, []).append(member)
-        owner = Membership.objects.filter(team_id=OuterRef("team_id"), role="owner").values("user_id")[:1]
-        invitations = Invitation.objects.filter(team_id__in=groups.keys(), expires__gt=timezone.now())
+        managed = Membership.objects.filter(user=request.user, role__in=MANAGERS).values("team_id")
+        invitations = Invitation.objects.filter(team_id__in=managed, expires__gt=timezone.now())
         pending = {}
-        for team_id, email in invitations.annotate(owner=Subquery(owner)).filter(
-            owner=request.user.pk
-        ).values_list("team_id", "email"):
+        for team_id, email in invitations.values_list("team_id", "email"):
             pending.setdefault(team_id, []).append(email)
         return Response([describe(members[0].team, request.user, members, pending.get(key, []))
                          for key, members in groups.items()], headers={"Cache-Control": "no-store"})
@@ -87,9 +96,11 @@ class InvitationView(APIView):
         form.is_valid(raise_exception=True)
         email = form.validated_data["email"].lower()
         with transaction.atomic():
-            owner = Membership.objects.filter(team_id=team_id, role="owner").first()
-            if not owner or owner.user_id != request.user.pk:
+            members = Membership.objects.filter(team_id=team_id)
+            manager = members.filter(user=request.user, role__in=MANAGERS).first()
+            if not manager:
                 raise PermissionDenied()
+            owner = members.get(role="owner")
             if action == "revoke":
                 Invitation.objects.filter(team_id=team_id, email=email).delete()
                 return Response(status=204)
@@ -109,8 +120,9 @@ class InvitationView(APIView):
         if not sent:
             return Response({"detail": "Could not send invitation."}, status=503)
         with transaction.atomic():
-            members = Membership.objects.filter(team_id=team_id)
-            if (not members.filter(pk=owner.pk, role="owner").exists() or members.filter(user__email__iexact=email).exists()
+            if (not members.filter(pk=owner.pk, role="owner").exists()
+                    or not members.filter(pk=manager.pk, role__in=MANAGERS).exists()
+                    or members.filter(user__email__iexact=email).exists()
                     or invitations.values_list("digest", flat=True).first() != previous):
                 return Response({"detail": "The invitation changed during delivery. Review the team."}, status=409)
             Invitation.objects.update_or_create(team_id=team_id, email=email, defaults={
@@ -145,9 +157,48 @@ def leave_shared(team, user):
     departing.delete()
     if departing.role == "owner":
         team.invitations.all().delete()
-        successor = team.memberships.first()
+        successor = successor_for(team.memberships.all())
         successor.role = "owner"
         successor.save(update_fields=["role"])
+
+
+class MemberChange(serializers.Serializer):
+    target = serializers.IntegerField(min_value=1)
+    action = serializers.ChoiceField(choices=["admin", "member", "viewer", "transfer", "remove"])
+    roster = serializers.CharField(max_length=64)
+
+
+class ManageView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    @transaction.atomic
+    def post(self, request, team_id):
+        form = MemberChange(data=request.data)
+        form.is_valid(raise_exception=True)
+        data = form.validated_data
+        members = list(Membership.objects.filter(team_id=team_id))
+        actor = next((m for m in members if m.user_id == request.user.pk), None)
+        if not actor or actor.role not in MANAGERS:
+            raise PermissionDenied()
+        if data["roster"] != roster_version(members):
+            return Response({"detail": "The team changed. Review its members before confirming again."}, status=409)
+        target = next((m for m in members if m.pk == data["target"]), None)
+        action = data["action"]
+        if not target or target == actor or (
+            actor.role == "admin" and (target.role in MANAGERS or action in ("admin", "transfer"))
+        ):
+            raise PermissionDenied()
+        if action == "remove":
+            target.delete()
+            return Response(status=204)
+        if action == "transfer":
+            actor.role = "member"
+            actor.save(update_fields=["role"])
+            Invitation.objects.filter(team_id=team_id).delete()
+            action = "owner"
+        target.role = action
+        target.save(update_fields=["role"])
+        return Response(status=204)
 
 
 class LeaveView(APIView):
@@ -166,6 +217,8 @@ class LeaveView(APIView):
         if deleting != (len(members) == 1):
             return Response({"detail": "Review the team before confirming this action."}, status=409)
         if not deleting:
+            if not successor_for(members) and team.memberships.filter(user=request.user, role="owner").exists():
+                return Response({"detail": "Transfer ownership before leaving a team of viewers."}, status=409)
             leave_shared(team, request.user)
         else:
             Task.objects.filter(workspace=team.workspace).delete()
