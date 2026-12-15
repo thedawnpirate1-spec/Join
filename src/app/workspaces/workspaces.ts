@@ -1,0 +1,114 @@
+import { Component, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { AuthService } from '../core/services/auth-service';
+import { activeTeam, Team, selectTeam } from '../core/services/workspace';
+import { api } from '../core/services/api';
+
+@Component({
+  selector: 'app-workspaces',
+  imports: [FormsModule],
+  templateUrl: './workspaces.html',
+  styleUrl: './workspaces.scss',
+})
+export class Workspaces {
+  private auth = inject(AuthService);
+  active = activeTeam;
+  teams = signal<Team[]>([]);
+  busy = signal(false);
+  message = signal('');
+  name = '';
+  email = '';
+  confirmation = '';
+  expanded = signal('');
+  leaving = signal('');
+  token = sessionStorage.getItem('joinInvite');
+  preview = signal<{ name: string; owner: string } | null>(null);
+
+  constructor() {
+    if (location.hash) history.replaceState(history.state, '', location.pathname);
+    void this.run(async () => {
+      if (this.token)
+        this.preview.set(
+          await api<{ name: string; owner: string }>('teams/preview/', 'POST', {
+            token: this.token,
+          }),
+        );
+      return '';
+    });
+  }
+
+  async run(action: () => Promise<string | void>) {
+    if (this.busy()) return;
+    this.busy.set(true);
+    this.message.set('');
+    try {
+      const result = await action();
+      if (result === undefined) return;
+      this.teams.set(await api<Team[]>('teams/'));
+      this.message.set(result);
+    } catch (error) {
+      this.message.set(
+        error instanceof Error && error.message !== 'Join API request failed'
+          ? error.message
+          : 'Please check your details and try again.',
+      );
+      if (!this.teams().length) this.teams.set(await api<Team[]>('teams/').catch(() => []));
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  open(team?: Team) {
+    selectTeam(team);
+    location.replace(new URL('summary', document.baseURI));
+  }
+
+  create() {
+    void this.run(async () => {
+      const team = await api<Team>('teams/', 'POST', { name: this.name });
+      this.name = '';
+      this.manage(team);
+      return 'Team created. Open the team board or invite someone below.';
+    });
+  }
+
+  manage(team: Team) {
+    this.expanded.set(this.expanded() === team.id ? '' : team.id);
+    this.email = '';
+    this.leaving.set('');
+    this.confirmation = '';
+  }
+
+  invite(team: Team, revoke?: string) {
+    void this.run(async () => {
+      await api('teams/' + team.id + '/' + (revoke ? 'revoke' : 'invite') + '/', 'POST', {
+        email: revoke ?? this.email.trim(),
+      });
+      this.email = '';
+      return revoke ? 'Invitation revoked.' : 'Invitation sent. The link expires in seven days.';
+    });
+  }
+
+  dismiss() {
+    this.token = null;
+    this.preview.set(null);
+    sessionStorage.removeItem('joinInvite');
+  }
+
+  accept() {
+    void this.run(async () => {
+      const team = await api<Team>('teams/accept/', 'POST', { token: this.token });
+      this.dismiss();
+      this.open(team);
+    });
+  }
+
+  leave(team: Team) {
+    void this.run(async () => {
+      await api('teams/' + team.id + '/leave/', 'POST', { confirmation: this.confirmation });
+      this.auth.leftTeam(team.id);
+      this.manage(team);
+      return team.members.length === 1 ? 'Team deleted.' : 'You left the team.';
+    });
+  }
+}

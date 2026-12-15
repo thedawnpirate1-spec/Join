@@ -114,7 +114,9 @@ export class Login implements OnDestroy {
       if (guest) await this.authService.guestLogin();
       else await this.authService.login(this.email.trim(), this.password);
       sessionStorage.setItem('justLoggedIn', 'true');
-      await this.router.navigateByUrl('/summary');
+      await this.router.navigateByUrl(
+        !guest && sessionStorage.getItem('joinInvite') ? '/workspaces' : '/summary',
+      );
     } catch (error: any) {
       this.loginFailed.set(true);
       this.passwordError.set(

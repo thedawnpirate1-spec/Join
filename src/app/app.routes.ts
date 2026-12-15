@@ -1,7 +1,16 @@
 import { inject } from '@angular/core';
 import { AuthService } from './core/services/auth-service';
-import { Router, Routes } from '@angular/router';
+import { CanActivateFn, Router, Routes } from '@angular/router';
 import { authGuard } from './core/services/auth.guard';
+
+const memberGuard: CanActivateFn = async (route) => {
+  const auth = inject(AuthService),
+    router = inject(Router);
+  if (route.routeConfig?.path === 'workspaces' && route.fragment)
+    sessionStorage.setItem('joinInvite', route.fragment);
+  await auth.ready;
+  return auth.member() || router.createUrlTree(['/login']);
+};
 
 /** Top-level route table; all pages except login/signup/help/legal require authentication. */
 export const routes: Routes = [
@@ -12,14 +21,12 @@ export const routes: Routes = [
   {
     path: 'profile',
     loadComponent: () => import('./account/account').then((m) => m.Account),
-    canActivate: [
-      async () => {
-        const auth = inject(AuthService),
-          router = inject(Router);
-        await auth.ready;
-        return auth.member() || router.createUrlTree(['/login']);
-      },
-    ],
+    canActivate: [memberGuard],
+  },
+  {
+    path: 'workspaces',
+    loadComponent: () => import('./workspaces/workspaces').then((m) => m.Workspaces),
+    canActivate: [memberGuard],
   },
 
   {
