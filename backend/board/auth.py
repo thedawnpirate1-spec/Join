@@ -10,6 +10,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
+from .links import redeem, request_link
 from .demo import refresh_guest_board
 from .models import Contact, Task
 from .workspaces import current_workspace, personal_key
@@ -46,6 +47,10 @@ class SessionView(APIView):
         # Consume optional JSON even for guest login and logout. CGI closes
         # the connection early if the request body is still in the input pipe.
         data = request.data
+        if operation == "forgot":
+            return request_link(data)
+        if operation == "reset":
+            return redeem(data)
         if operation in ("profile", "delete"):
             return manage_account(request, operation)
         if operation == "signup":

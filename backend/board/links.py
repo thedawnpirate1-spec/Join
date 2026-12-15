@@ -1,0 +1,63 @@
+"""Account links use a configured origin and never include credentials in the request path."""
+import hashlib
+import logging
+
+from django.conf import settings
+from django.contrib.auth.models import User
+from django.contrib.auth.tokens import default_token_generator
+from django.core.cache import cache
+from django.core.mail import send_mail
+from django.db import transaction
+from rest_framework import serializers
+from rest_framework.response import Response
+
+
+class Address(serializers.Serializer):
+    email = serializers.EmailField(max_length=150)
+
+
+class Redeem(serializers.Serializer):
+    uid = serializers.IntegerField(min_value=1, max_value=2**63 - 1)
+    token = serializers.CharField(max_length=128)
+    password = serializers.CharField(min_length=10, max_length=256, trim_whitespace=False)
+
+    def validate_password(self, value):
+        if len(value.strip()) < 10:
+            raise serializers.ValidationError("Use at least 10 characters.")
+        return value
+
+
+def deliver(user, route, generator, subject):
+    token = generator.make_token(user)
+    link = f"{settings.JOIN_PUBLIC_URL}/{route}#{user.pk}/{token}"
+    try:
+        send_mail(subject, f"Open this link within an hour to continue. Ignore this email if you did not request it.\n\n{link}",
+                  settings.DEFAULT_FROM_EMAIL, [user.email])
+    except Exception:
+        # Keep the public response identical. Never log the link or address.
+        logging.getLogger(__name__).error("Join account mail delivery failed for %s", route)
+
+
+def request_link(data):
+    form = Address(data=data)
+    form.is_valid(raise_exception=True)
+    email = form.validated_data["email"].lower()
+    digest = hashlib.sha256(email.encode()).hexdigest()
+    if cache.add("reset:" + digest, True, timeout=60):
+        user = User.objects.filter(username=email, email=email, is_active=True).first()
+        if user and user.has_usable_password():
+            deliver(user, "reset", default_token_generator, "Reset your Join password")
+    return Response(status=202)
+
+
+@transaction.atomic
+def redeem(data):
+    form = Redeem(data=data)
+    form.is_valid(raise_exception=True)
+    values = form.validated_data
+    user = User.objects.select_for_update().filter(pk=values["uid"], is_active=True).first()
+    if not user or not default_token_generator.check_token(user, values["token"]):
+        return Response({"detail": "Invalid or expired link"}, status=400)
+    user.set_password(values["password"])
+    user.save(update_fields=["password"])
+    return Response(status=204)

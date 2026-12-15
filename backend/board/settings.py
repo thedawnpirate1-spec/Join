@@ -34,3 +34,14 @@ REST_FRAMEWORK = {"DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRen
 
 
 CSRF_TRUSTED_ORIGINS = [origin for origin in os.getenv("JOIN_HTTPS_ORIGINS", "").split(",") if origin]
+
+PASSWORD_RESET_TIMEOUT = 3600
+JOIN_PUBLIC_URL = os.getenv("JOIN_PUBLIC_URL", "http://localhost:4200/join" if DEBUG else "https://leonlammerich.com/join").rstrip("/")
+DEFAULT_FROM_EMAIL = os.getenv("JOIN_FROM_EMAIL", "noreply@leonlammerich.com")
+EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend" if DEBUG else "django.core.mail.backends.smtp.EmailBackend"
+EMAIL_HOST = os.getenv("JOIN_SMTP_HOST", "localhost")
+EMAIL_PORT = int(os.getenv("JOIN_SMTP_PORT", "587"))
+EMAIL_USE_TLS = True
+EMAIL_HOST_USER = os.getenv("JOIN_SMTP_USER", "")
+EMAIL_HOST_PASSWORD = os.getenv("JOIN_SMTP_PASSWORD", "")
+EMAIL_TIMEOUT = 10
