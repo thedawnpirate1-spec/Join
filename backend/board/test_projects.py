@@ -64,3 +64,85 @@ class Projects(TestCase):
         self.client.logout()
         self.client.post("/api/join/auth/guest/")
         self.assertEqual(self.client.get(self.url).status_code, 403)
+
+    def board(self, name="Design", scope=None):
+        project = self.send(name=name, headers=scope)["id"]
+        board = self.send(project + "/boards/", name="Web", headers=scope)["id"]
+        headers = self.headers if scope is None else scope
+        return project, {**headers, "HTTP_X_JOIN_BOARD": board}
+
+    def create(self, resource, headers, status=201, **values):
+        response = self.client.post(f"/api/join/{resource}/", values, content_type="application/json", **headers)
+        self.assertEqual(response.status_code, status, response.content)
+        return response.json()
+
+    def test_isolation_and_restore(self):
+        project, first = self.board()
+        path = project + "/boards/"
+        second = {**self.headers, "HTTP_X_JOIN_BOARD": self.send(path, name="App")["id"]}
+        contact = self.create("contacts", first, first_name="Ada", email="a@example.com")["id"]
+        task = self.create("tasks", first, title="Design", contact_ids=[contact], priority="low",
+                           subtask_titles=["Review"])["id"]
+        for resource in ("tasks", "contacts", "subtasks"):
+            url = f"/api/join/{resource}/"
+            self.assertEqual(len(self.client.get(url, **first).json()), 1)
+            for headers in (second, self.headers, {}):
+                self.assertEqual(self.client.get(url, **headers).json(), [])
+        self.create("tasks", second, 400, title="Wrong", priority="low", contact_ids=[contact])
+        self.create("subtasks", second, 400, title="Wrong", task_id=task)
+        url = "/api/join/tasks/"
+        self.assertEqual(self.client.delete(url + task + "/?version=1", **second).status_code, 404)
+        move = [{"id": task, "version": 1, "position": 1, "status": "done"}]
+        self.assertEqual(self.client.post(url + "positions/", move, content_type="application/json",
+                                          **second).status_code, 400)
+        for target in (path + first["HTTP_X_JOIN_BOARD"] + "/", project + "/"):
+            self.send(target, "patch", 200, archived=True)
+            self.assertEqual(self.client.get(url, **first).status_code, 403)
+            self.assertEqual(self.client.post(url, **first).status_code, 403)
+            self.send(target, "patch", 200, archived=False)
+            self.assertEqual(self.client.get(url, **first).json()[0]["id"], task)
+
+    def test_board_requires_correct_scope_and_current_membership(self):
+        _, headers = self.board()
+        url = "/api/join/tasks/"
+        selection = {"HTTP_X_JOIN_BOARD": headers["HTTP_X_JOIN_BOARD"]}
+        self.assertEqual(self.client.get(url, **selection).status_code, 403)
+        self.assertEqual(self.client.get(url, HTTP_X_JOIN_BOARD="invalid").status_code, 403)
+        self.assertEqual(self.client.get(url, HTTP_X_JOIN_BOARD="").status_code, 403)
+        row = Membership.objects.create(team=self.team, user=self.other)
+        self.client.force_login(self.other)
+        self.create("tasks", headers, title="First", priority="low")
+        row.role = "viewer"
+        row.save()
+        self.assertEqual(self.client.get(url, **headers).status_code, 200)
+        self.assertEqual(self.client.post(url, **headers).status_code, 403)
+        row.delete()
+        self.assertEqual(self.client.get(url, **headers).status_code, 403)
+        self.client.logout()
+        self.client.post("/api/join/auth/guest/")
+        self.assertEqual(self.client.get(url, **selection).status_code, 403)
+
+    def test_cleanup_includes_archived_boards_only_in_deleted_workspace(self):
+        from .models import Board, Contact, Project, Subtask, Task
+        self.user.set_password("test-owner")
+        self.user.save()
+        self.client.force_login(self.user)
+        for scope in (self.headers, {}):
+            project, headers = self.board(scope=scope)
+            self.create("tasks", headers, title="Keep", priority="low", subtask_titles=["Review"])
+            self.create("contacts", headers, first_name="Ben", email="b@example.com")
+            self.send(project + "/", "patch", 200, headers=scope, archived=True)
+        team = self.client.get("/api/join/teams/").json()[0]
+        result = self.client.post("/api/join/teams/" + team["id"] + "/leave/",
+                                  {"roster": team["roster"], "confirmation": "DELETE"},
+                                  content_type="application/json")
+        self.assertEqual(result.status_code, 204)
+        def remaining():
+            return [model.objects.filter(workspace__startswith="board:").count()
+                    for model in (Task, Subtask, Contact)] + [Board.objects.count(), Project.objects.count()]
+
+        self.assertEqual(remaining(), [1] * 5)
+        result = self.client.post("/api/join/auth/delete/", {"password": "test-owner", "confirmation": "DELETE"},
+                                  content_type="application/json")
+        self.assertEqual(result.status_code, 204)
+        self.assertEqual(remaining(), [0] * 5)

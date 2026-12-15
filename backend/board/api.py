@@ -5,7 +5,7 @@ from rest_framework.exceptions import APIException, PermissionDenied
 from rest_framework.response import Response
 
 from .models import Contact, Task, Subtask
-from .workspaces import current_workspace
+from .workspaces import current_board
 
 
 class ContactSerializer(serializers.ModelSerializer):
@@ -69,7 +69,7 @@ class BoardView(viewsets.ModelViewSet):
 
     def initial(self, request, *args, **kwargs):
         super().initial(request, *args, **kwargs)
-        self.workspace = current_workspace(request)
+        self.workspace = current_board(request)
         if self.workspace is None:
             raise PermissionDenied()
 

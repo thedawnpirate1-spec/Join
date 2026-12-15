@@ -13,7 +13,8 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .links import Address
-from .models import Project, Contact, Invitation, Membership, Task, Team
+from .workspaces import delete_workspace
+from .models import Invitation, Membership, Team
 
 
 class TeamName(serializers.Serializer):
@@ -221,8 +222,6 @@ class LeaveView(APIView):
                 return Response({"detail": "Transfer ownership before leaving a team of viewers."}, status=409)
             leave_shared(team, request.user)
         else:
-            Project.objects.filter(workspace=team.workspace).delete()
-            Task.objects.filter(workspace=team.workspace).delete()
-            Contact.objects.filter(workspace=team.workspace).delete()
+            delete_workspace(team.workspace)
             team.delete()
         return Response(status=204)

@@ -35,18 +35,35 @@ it('preserves API errors for the signup form', async () => {
   });
 });
 
-it('scopes only board calls to the workspace in this tab', async () => {
+it('uses the workspace for projects and adds the board only for its data', async () => {
   const request = vi
     .fn()
     .mockImplementation(() => Promise.resolve(new Response(null, { status: 204 })));
   vi.stubGlobal('fetch', request);
   sessionStorage.setItem('joinTeam', 'sample-team');
-  for (const path of ['tasks/', 'contacts/', 'subtasks/?task_id=1', 'auth/session/', 'teams/'])
+  sessionStorage.setItem('joinBoard', 'design');
+  for (const path of [
+    'tasks/',
+    'contacts/',
+    'subtasks/?task_id=1',
+    'projects/',
+    'auth/session/',
+    'teams/',
+  ])
     await api(path);
   expect(request.mock.calls.map(([, options]) => options.headers['X-Join-Team'])).toEqual([
     'sample-team',
     'sample-team',
     'sample-team',
+    'sample-team',
+    undefined,
+    undefined,
+  ]);
+  expect(request.mock.calls.map(([, options]) => options.headers['X-Join-Board'])).toEqual([
+    'design',
+    'design',
+    'design',
+    undefined,
     undefined,
     undefined,
   ]);

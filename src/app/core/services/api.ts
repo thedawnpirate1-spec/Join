@@ -11,7 +11,10 @@ export async function api(path: string, method = 'GET', body?: unknown): Promise
     'Content-Type': 'application/json',
     'X-CSRFToken': csrf ?? '',
   };
-  if (team && /^(tasks|subtasks|contacts)\//.test(path)) headers['X-Join-Team'] = team;
+  const board = sessionStorage.getItem('joinBoard');
+  const data = /^(tasks|subtasks|contacts)\//.test(path);
+  if (team && (data || path.startsWith('projects/'))) headers['X-Join-Team'] = team;
+  if (data && board) headers['X-Join-Board'] = board;
   const response = await fetch(prefix + path, {
     method,
     headers,
