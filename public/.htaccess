@@ -2,7 +2,7 @@
 # Aktiviert die Rewrite-Engine von Apache
 RewriteEngine On
 
-# Diese .htaccess liegt im Unterordner /join/ (projects.kevin-schumacher.de/join/)
+# Diese .htaccess liegt im Unterordner /join/
 RewriteBase /join/
 
 # Prüft, ob die angeforderte Datei existiert und keine Größe von 0 Byte hat (-s)

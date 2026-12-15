@@ -26,10 +26,14 @@ def main():
         from board.upgrade_demo import prepare_demo
 
         call_command("migrate", interactive=False, verbosity=0)
+        from django.db.migrations.executor import MigrationExecutor
+        from board.release import require_current_schema
+        call_command("migrate", "board", "0002_demo", interactive=False, verbosity=0)
+        apps = MigrationExecutor(connections["default"]).loader.project_state([("board", "0002_demo")]).apps
+        old_task = apps.get_model("board", "Task")
+        member = old_task.objects.create(workspace="members", title="Before upgrade", priority="low")
         if os.name == "posix":
             # The Linux CGI host upgrades a populated installation with no shell access.
-            call_command("migrate", "board", "0002_demo", interactive=False, verbosity=0)
-            member = Task.objects.create(workspace="members", title="Before upgrade", priority="low")
             prepare_demo(os.environ["JOIN_DATABASE"])
             prepare_demo(os.environ["JOIN_DATABASE"])
             member.refresh_from_db()
@@ -37,6 +41,16 @@ def main():
                 row = backup.execute("SELECT title FROM board_task WHERE workspace='members'").fetchone()
                 if row != ("Before upgrade",):
                     raise AssertionError("Missing member data in the pre-upgrade backup")
+        try:
+            require_current_schema()
+        except RuntimeError:
+            pass
+        else:
+            raise AssertionError("Outdated board schema accepted")
+        call_command("migrate", interactive=False, verbosity=0)
+        require_current_schema()
+        if not Task.objects.filter(pk=member.pk, title="Before upgrade", version=1).exists():
+            raise AssertionError("Archived data changed during upgrade")
         DemoWindow.objects.create(workspace="demo", started_at=timezone.now() - timedelta(days=2))
         initial_ids = set(Task.objects.values_list("pk", flat=True))
         barrier = Barrier(2, timeout=10)

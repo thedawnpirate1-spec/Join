@@ -10,7 +10,7 @@ The founder can invite an email address under Manage. Open the link with the mat
 
 All members can edit team tasks, subtasks and contacts. Leaving a team keeps its content available to the others. If the owner leaves, the longest-standing remaining member takes over and pending invitations are revoked. The last member must explicitly delete the team or wait for a new member to join before deleting their account.
 
-Run Django migrations through 0005 before starting this version. The Sprint 1 CGI demo upgrade alone does not install team tables.
+Run Django migrations through 0006 before starting this version. The Sprint 1 CGI demo upgrade alone does not install team tables.
 
 ## Existing installations
 
@@ -76,8 +76,8 @@ The initial migration creates the schema and the second seeds the guest board. E
 
 ## Existing Hetzner CGI installation
 
-The [CGI entry point](deploy/join.cgi) is specific to the portfolio host. For another installation, change the allowed hosts and trusted HTTPS origins before deployment. Keep the application package in ~/join-sprint1/board and the vendor libraries, original installation and persistent state in ~/join-private outside the document root. Do not copy a seed database over live state.
+The [CGI entry point](deploy/join.cgi) is specific to the portfolio host. For another installation, change the allowed hosts and trusted HTTPS origins before deployment. Keep the application package in ~/join-release/board and the vendor libraries, original installation and persistent state in ~/join-private outside the document root. Do not copy a seed database over live state.
 
-The CGI process backs up an existing SQLite installation before adding the demo clock. Its first request checks the schema under a file lock when an upgrade is needed. The backup must pass SQLite quick_check before the migration can proceed. This backup covers the demo migration only. Before a future private-board release, prepare a separate application directory, update the CGI import path and take a fresh backup. If rollback is needed, keep Join offline until a version that enforces private workspaces is available. Do not restore an old snapshot over newer work.
+The current entry point requires a fully migrated database. Prepare the separate release directory, take a fresh consistent backup and run `python backend/manage.py migrate --noinput` using the private database and production environment before switching traffic. Verify with `python backend/manage.py migrate --check`. The old demo-only upgrade is retained for migration tests. If rollback is needed, keep Join offline until a compatible release is available. Do not restore an old snapshot over newer work.
 
 Run `python backend/check_concurrent_guests.py` to test simultaneous logins. On Linux this also checks the upgrade and the snapshot against a disposable database.

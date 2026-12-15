@@ -1,37 +1,21 @@
 #!/usr/bin/python3
 import os
-import secrets
 import sys
-import tempfile
 from pathlib import Path
 from wsgiref.handlers import CGIHandler
-
-
-def install_once(path, content):
-    """Publish a complete file without replacing state created by another request."""
-    if path.exists():
-        return
-    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as temp:
-        temp.write(content())
-    try:
-        os.link(temp.name, path)
-    except FileExistsError:
-        pass
-    finally:
-        os.unlink(temp.name)
 
 
 def serve():
     os.umask(0o077)
     private = Path.home() / "join-private"
-    if not (private / "board" / "wsgi.py").is_file():
+    release = Path.home() / "join-release"
+    if not (release / "board" / "wsgi.py").is_file():
         raise RuntimeError("Missing private Join installation")
     state = private / "state"
-    state.mkdir(exist_ok=True)
     key = state / "secret"
     database = state / "join.sqlite3"
-    install_once(key, lambda: secrets.token_urlsafe(64).encode("ascii"))
-    install_once(database, (private / "seed.sqlite3").read_bytes)
+    if not key.is_file() or not database.is_file():
+        raise RuntimeError("Missing private Join state")
     os.environ.update(
         JOIN_LOCAL="0",
         JOIN_SECRET_KEY=key.read_text(encoding="ascii"),
@@ -41,11 +25,11 @@ def serve():
         JOIN_CACHE=str(state / "cache"),
         SCRIPT_NAME="",
     )
-    sys.path[:0] = [str(Path.home() / "join-sprint1"), str(private / "vendor")]
+    sys.path[:0] = [str(release), str(private / "vendor")]
     from board.wsgi import application
 
-    from board.upgrade_demo import prepare_demo
-    prepare_demo(database)
+    from board.release import require_current_schema
+    require_current_schema()
     CGIHandler().run(application)
 
 
