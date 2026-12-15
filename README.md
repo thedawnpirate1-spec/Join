@@ -1,10 +1,14 @@
 # Join
 
-Join is a collaborative Kanban board built as an Angular team project. This branch connects the client to a Django REST Framework API backed by SQLite. Guests share a seeded demo board. All registered users share a separate board and address book, including names and email addresses.
+Join is a collaborative Kanban board built as an Angular team project. This branch connects the client to a Django REST Framework API backed by SQLite. Guests share a seeded demo board. Each account has a private board and contact directory.
+
+## Existing installations
+
+Take a consistent SQLite backup before switching. The former `members` records have no owner. They remain intact as a private archive in the database, inaccessible through Join. Existing accounts start empty. No ownership is inferred and no rows are moved. Never roll back to the shared-board API against this database, as that would reopen the archive.
 
 ## Guest demo
 
-The first guest login starts a 24-hour window without deleting existing data. The first guest login at or after the deadline restores the three example tasks, their subtasks and Alex�s contact. Logins inside the window do not extend it. A reset affects all guests, including open tabs. Reload the board if a card has disappeared. Only use sample data. Member accounts and their shared team board are separate.
+The first guest login starts a 24-hour window without deleting existing data. The first guest login at or after the deadline restores the three example tasks, their subtasks and Alex�s contact. Logins inside the window do not extend it. A reset affects all guests, including open tabs. Reload the board if a card has disappeared. Only use sample data. Private boards are unaffected.
 
 ## Local development
 

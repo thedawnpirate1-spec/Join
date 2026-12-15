@@ -52,6 +52,9 @@ class PrivateBoards(TestCase):
         session["workspace"] = "members"
         session.save()
         self.assertEqual(self.client.get(self.root + f"tasks/{archived.pk}/").status_code, 404)
+        self.client.force_login(self.b)
+        for resource in ("tasks", "contacts", "subtasks"):
+            self.assertEqual(self.client.get(self.root + resource + "/").json(), [])
         self.assertEqual(archived.contacts.count(), 1)
         self.assertEqual(archived.subtask_set.count(), 1)
         self.client.logout()
