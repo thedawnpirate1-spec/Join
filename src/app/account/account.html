@@ -21,8 +21,8 @@
     } @else {
       <h2>Delete account?</h2>
       <p>
-        This permanently deletes your account, tasks, subtasks and contacts. The old shared archive
-        is separate.
+        This deletes your account and private board. You leave shared teams and the longest-standing
+        remaining member takes over teams you own. The old shared archive is separate.
       </p>
       <form (ngSubmit)="submit('delete')">
         <label

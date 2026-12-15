@@ -4,6 +4,8 @@ from django.core import mail
 from django.utils import timezone
 from unittest.mock import patch
 
+from .models import Task
+
 
 
 class Teams(TestCase):
@@ -63,3 +65,35 @@ class Teams(TestCase):
         future = timezone.now() + timezone.timedelta(days=8)
         with patch("django.utils.timezone.now", return_value=future):
             self.assertEqual(self.post("accept/", token=token).status_code, 400)
+
+    def test_owner_exit_and_last_member_confirmation(self):
+        token = self.invite()
+        self.client.post(self.tasks, {"title": "Keep", "priority": "low"}, content_type="application/json", **self.headers)
+        self.client.force_login(self.other)
+        self.post("accept/", token=token)
+        self.client.force_login(self.owner)
+        leave = self.team + "/leave/"
+        self.assertEqual(self.post(leave).status_code, 204)
+        self.assertEqual(self.client.get(self.tasks, **self.headers).status_code, 403)
+        self.client.force_login(self.other)
+        self.assertTrue(self.client.get(self.url).json()[0]["owner"])
+        self.assertEqual(self.client.get(self.tasks, **self.headers).json()[0]["title"], "Keep")
+        self.assertEqual(self.post(leave).status_code, 409)
+        self.assertEqual(self.post(leave, confirmation="DELETE").status_code, 204)
+        self.assertFalse(Task.objects.filter(title="Keep").exists())
+
+    def test_delete_owner_preserves_other_members(self):
+        self.owner.set_password("example-test")
+        self.owner.save()
+        self.client.force_login(self.owner)
+        def remove():
+            return self.client.post("/api/join/auth/delete/", {"password": "example-test", "confirmation": "DELETE"},
+                                    content_type="application/json")
+        self.assertEqual(remove().status_code, 409)
+        token = self.invite()
+        self.client.force_login(self.other)
+        self.post("accept/", token=token)
+        self.client.force_login(self.owner)
+        self.assertEqual(remove().status_code, 204)
+        self.client.force_login(self.other)
+        self.assertTrue(self.client.get(self.url).json()[0]["owner"])

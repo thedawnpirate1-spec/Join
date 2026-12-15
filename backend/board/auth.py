@@ -12,7 +12,8 @@ from rest_framework.views import APIView
 
 from .links import redeem, request_link, signup
 from .demo import refresh_guest_board
-from .models import Contact, Task
+from .models import Contact, Invitation, Task, Team
+from .teams import leave_shared
 from .workspaces import current_workspace, personal_key
 
 
@@ -98,6 +99,12 @@ def manage_account(request, operation):
     form.is_valid(raise_exception=True)
     if not user.check_password(form.validated_data["password"]):
         raise AuthenticationFailed()
+    teams = list(Team.objects.filter(memberships__user=user))
+    if any(team.memberships.count() == 1 for team in teams):
+        return Response({"detail": "Resolve solo workspaces first."}, status=409)
+    for team in teams:
+        leave_shared(team, user)
+    Invitation.objects.filter(email=user.email.lower()).delete()
     workspace = personal_key(user)
     Task.objects.filter(workspace=workspace).delete()
     Contact.objects.filter(workspace=workspace).delete()

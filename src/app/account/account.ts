@@ -60,15 +60,17 @@ export class Account {
       this.message.set(
         (error as { status?: number }).status === 429
           ? 'Too many attempts. Try again later.'
-          : action === 'delete'
-            ? 'Check your password and type DELETE to confirm.'
-            : action === 'profile'
-              ? 'Could not save your name. Please try again.'
-              : action === 'forgot'
-                ? 'Check your email address and try again.'
-                : (error as { status?: number }).status === 400
-                  ? 'Invalid or expired link. Request a new one.'
-                  : 'Connection failed. Please try again.',
+          : (error as { status?: number }).status === 409
+            ? 'In Workspaces, delete teams where you are the only member or wait for another member to join.'
+            : action === 'delete'
+              ? 'Check your password and type DELETE to confirm.'
+              : action === 'profile'
+                ? 'Could not save your name. Please try again.'
+                : action === 'forgot'
+                  ? 'Check your email address and try again.'
+                  : (error as { status?: number }).status === 400
+                    ? 'Invalid or expired link. Request a new one.'
+                    : 'Connection failed. Please try again.',
       );
     } finally {
       this.busy.set(false);

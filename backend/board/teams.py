@@ -13,7 +13,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .links import Address
-from .models import Invitation, Membership, Team
+from .models import Contact, Invitation, Membership, Task, Team
 
 
 class TeamName(serializers.Serializer):
@@ -112,3 +112,28 @@ class AcceptView(APIView):
         Membership.objects.get_or_create(team=team, user=request.user)
         invitation.delete()
         return Response(describe(team, request.user))
+
+
+def leave_shared(team, user):
+    if team.memberships.first().user_id == user.pk:
+        team.invitations.all().delete()
+    team.memberships.filter(user=user).delete()
+
+
+class LeaveView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    @transaction.atomic
+    def post(self, request, team_id):
+        team = Team.objects.filter(pk=team_id, memberships__user=request.user).first()
+        if not team:
+            raise PermissionDenied()
+        if team.memberships.count() > 1:
+            leave_shared(team, request.user)
+        else:
+            if not isinstance(request.data, dict) or request.data.get("confirmation") != "DELETE":
+                return Response({"detail": "Confirm deletion of the last member's workspace."}, status=409)
+            Task.objects.filter(workspace=team.workspace).delete()
+            Contact.objects.filter(workspace=team.workspace).delete()
+            team.delete()
+        return Response(status=204)
