@@ -4,6 +4,7 @@ export interface Team {
   id: string;
   name: string;
   owner: boolean;
+  roster: string;
   members: string[];
   pending: string[];
 }

@@ -67,19 +67,26 @@ class Teams(TestCase):
             self.assertEqual(self.post("accept/", token=token).status_code, 400)
 
     def test_owner_exit_and_last_member_confirmation(self):
+        snapshot = self.client.get(self.url).json()[0].get("roster")
         token = self.invite()
         self.client.post(self.tasks, {"title": "Keep", "priority": "low"}, content_type="application/json", **self.headers)
         self.client.force_login(self.other)
         self.post("accept/", token=token)
         self.client.force_login(self.owner)
         leave = self.team + "/leave/"
-        self.assertEqual(self.post(leave).status_code, 204)
+        self.assertEqual(self.post(leave, confirmation="DELETE", roster=snapshot).status_code, 409)
+        self.assertEqual(self.post(leave, roster=snapshot).status_code, 409)
+        current = self.client.get(self.url).json()[0]
+        self.assertTrue(current["owner"])
+        self.assertEqual(self.post(leave, roster=current["roster"]).status_code, 204)
         self.assertEqual(self.client.get(self.tasks, **self.headers).status_code, 403)
         self.client.force_login(self.other)
         self.assertTrue(self.client.get(self.url).json()[0]["owner"])
         self.assertEqual(self.client.get(self.tasks, **self.headers).json()[0]["title"], "Keep")
         self.assertEqual(self.post(leave).status_code, 409)
-        self.assertEqual(self.post(leave, confirmation="DELETE").status_code, 204)
+        final = self.client.get(self.url).json()[0]["roster"]
+        self.assertEqual(self.post(leave, roster=final).status_code, 409)
+        self.assertEqual(self.post(leave, confirmation="DELETE", roster=final).status_code, 204)
         self.assertFalse(Task.objects.filter(title="Keep").exists())
 
     def test_delete_owner_preserves_other_members(self):

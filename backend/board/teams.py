@@ -20,12 +20,17 @@ class TeamName(serializers.Serializer):
     name = serializers.CharField(max_length=80)
 
 
+def roster_version(members):
+    return digest(",".join(str(member.pk) for member in members))
+
+
 def describe(team, user):
     members = list(team.memberships.all())
     owner = members[0].user_id == user.pk
     return {
         "id": str(team.pk), "name": team.name,
         "owner": owner,
+        "roster": roster_version(members),
         "pending": list(team.invitations.filter(expires__gt=timezone.now()).values_list("email", flat=True)) if owner else [],
         "members": [m.user.first_name for m in members],
     }
@@ -128,11 +133,16 @@ class LeaveView(APIView):
         team = Team.objects.filter(pk=team_id, memberships__user=request.user).first()
         if not team:
             raise PermissionDenied()
-        if team.memberships.count() > 1:
+        members = list(team.memberships.all())
+        data = request.data if isinstance(request.data, dict) else {}
+        if data.get("roster") != roster_version(members):
+            return Response({"detail": "The team changed. Review its members before confirming again."}, status=409)
+        deleting = data.get("confirmation") == "DELETE"
+        if deleting != (len(members) == 1):
+            return Response({"detail": "Review the team before confirming this action."}, status=409)
+        if not deleting:
             leave_shared(team, request.user)
         else:
-            if not isinstance(request.data, dict) or request.data.get("confirmation") != "DELETE":
-                return Response({"detail": "Confirm deletion of the last member's workspace."}, status=409)
             Task.objects.filter(workspace=team.workspace).delete()
             Contact.objects.filter(workspace=team.workspace).delete()
             team.delete()

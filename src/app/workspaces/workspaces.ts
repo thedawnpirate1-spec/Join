@@ -52,7 +52,18 @@ export class Workspaces {
           ? error.message
           : 'Please check your details and try again.',
       );
-      if (!this.teams().length) this.teams.set(await api<Team[]>('teams/').catch(() => []));
+      if ((error as { status?: number }).status === 409) {
+        this.leaving.set('');
+        this.confirmation = '';
+        this.teams.set([]);
+      }
+      if (!this.teams().length) {
+        try {
+          this.teams.set(await api<Team[]>('teams/'));
+        } catch {
+          this.message.set('Could not load workspaces. Reload the page to try again.');
+        }
+      }
     } finally {
       this.busy.set(false);
     }
@@ -105,7 +116,10 @@ export class Workspaces {
 
   leave(team: Team) {
     void this.run(async () => {
-      await api('teams/' + team.id + '/leave/', 'POST', { confirmation: this.confirmation });
+      await api('teams/' + team.id + '/leave/', 'POST', {
+        confirmation: this.confirmation,
+        roster: team.roster,
+      });
       this.auth.leftTeam(team.id);
       this.manage(team);
       return team.members.length === 1 ? 'Team deleted.' : 'You left the team.';
