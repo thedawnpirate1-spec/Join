@@ -79,6 +79,16 @@ class Teams(TestCase):
             self.assertEqual(response.status_code, 409)
         self.assertEqual(self.client.get(self.url).json()[0]["pending"], [])
 
+    def test_pending_addresses_are_only_visible_to_owner(self):
+        token = self.invite()
+        self.client.force_login(self.other)
+        self.post("accept/", token=token)
+        self.client.force_login(self.owner)
+        self.post(self.team + "/invite/", email="new@example.com")
+        self.assertEqual(self.client.get(self.url).json()[0]["pending"], ["new@example.com"])
+        self.client.force_login(self.other)
+        self.assertEqual(self.client.get(self.url).json()[0]["pending"], [])
+
     def test_expired_invite(self):
         token = self.invite()
         self.client.force_login(self.other)

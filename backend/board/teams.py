@@ -4,6 +4,7 @@ import secrets
 from django.conf import settings
 from django.core.mail import send_mail
 from django.db import transaction
+from django.db.models import OuterRef, Subquery
 from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.throttling import ScopedRateThrottle
@@ -24,14 +25,17 @@ def roster_version(members):
     return digest(",".join(str(member.pk) for member in members))
 
 
-def describe(team, user):
-    members = list(team.memberships.all())
+def describe(team, user, members=None, pending=None):
+    if members is None:
+        members = list(team.memberships.select_related("user"))
     owner = members[0].user_id == user.pk
+    if owner and pending is None:
+        pending = list(team.invitations.filter(expires__gt=timezone.now()).values_list("email", flat=True))
     return {
         "id": str(team.pk), "name": team.name,
         "owner": owner,
         "roster": roster_version(members),
-        "pending": list(team.invitations.filter(expires__gt=timezone.now()).values_list("email", flat=True)) if owner else [],
+        "pending": pending if owner else [],
         "members": [m.user.first_name for m in members],
     }
 
@@ -39,11 +43,22 @@ def describe(team, user):
 class TeamsView(APIView):
     permission_classes = [IsAuthenticated]
 
-    @transaction.atomic
     def get(self, request):
-        teams = Team.objects.filter(memberships__user=request.user).prefetch_related("memberships__user")
-        return Response([describe(team, request.user) for team in teams.order_by("name", "id")],
-                        headers={"Cache-Control": "no-store"})
+        # Each read checks membership itself, without taking SQLite's IMMEDIATE write lock.
+        visible = Membership.objects.filter(user=request.user).values("team_id")
+        rows = Membership.objects.filter(team_id__in=visible).select_related("team", "user")
+        groups = {}
+        for member in rows.order_by("team__name", "team_id", "id"):
+            groups.setdefault(member.team_id, []).append(member)
+        owner = Membership.objects.filter(team_id=OuterRef("team_id")).values("user_id")[:1]
+        invitations = Invitation.objects.filter(team_id__in=groups.keys(), expires__gt=timezone.now())
+        pending = {}
+        for team_id, email in invitations.annotate(owner=Subquery(owner)).filter(
+            owner=request.user.pk
+        ).values_list("team_id", "email"):
+            pending.setdefault(team_id, []).append(email)
+        return Response([describe(members[0].team, request.user, members, pending.get(key, []))
+                         for key, members in groups.items()], headers={"Cache-Control": "no-store"})
 
     @transaction.atomic
     def post(self, request):
