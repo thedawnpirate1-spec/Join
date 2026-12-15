@@ -2,7 +2,7 @@ name: Join CI Pipeline
 
 on:
   push:
-    branches: [main, master]
+    branches: [main, master, feature/sprint-6-collaboration]
   pull_request:
     branches: [main, master]
 
