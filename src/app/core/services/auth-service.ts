@@ -1,4 +1,5 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
+import { selectTeam, activeTeam, Team } from './workspace';
 import { api } from './api';
 import { TaskService } from './task.service';
 import { ContactService } from './contact.service';
@@ -25,7 +26,13 @@ export class AuthService {
 
   constructor() {
     // Tabs share cookies but keep separate board caches. Re-check the route with a fresh session.
-    if (this.channel) this.channel.onmessage = () => location.reload();
+    if (this.channel)
+      this.channel.onmessage = (event) => {
+        if (event.data === 'changed' || event.data === activeTeam()) {
+          selectTeam();
+          location.reload();
+        }
+      };
   }
 
   async afterReset() {
@@ -36,6 +43,11 @@ export class AuthService {
   private async restore() {
     try {
       const session = await api<{ name: string | null; member: boolean }>('auth/session/');
+      if (!session.member) selectTeam();
+      else if (activeTeam()) {
+        const teams = await api<Team[]>('teams/');
+        selectTeam(teams.find((team) => team.id === activeTeam()));
+      }
       this.name.set(session.name);
       this.member.set(session.member);
     } catch {
@@ -80,7 +92,16 @@ export class AuthService {
     this.name.set(null);
   }
 
+  leftTeam(id: string) {
+    this.channel?.postMessage(id);
+    if (activeTeam() === id) {
+      selectTeam();
+      this.tasks.clearCache();
+      this.contacts.clearCache();
+    }
+  }
   private clearCaches() {
+    selectTeam();
     this.channel?.postMessage('changed');
     this.member.set(false);
     this.tasks.clearCache();

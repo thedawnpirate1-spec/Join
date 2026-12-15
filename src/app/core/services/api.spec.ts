@@ -4,6 +4,7 @@ import { api } from './api';
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  sessionStorage.clear();
   document.cookie = 'join_csrf=; Max-Age=0';
 });
 
@@ -32,4 +33,21 @@ it('preserves API errors for the signup form', async () => {
     message: 'EMAIL_EXISTS',
     status: 409,
   });
+});
+
+it('scopes only board calls to the workspace in this tab', async () => {
+  const request = vi
+    .fn()
+    .mockImplementation(() => Promise.resolve(new Response(null, { status: 204 })));
+  vi.stubGlobal('fetch', request);
+  sessionStorage.setItem('joinTeam', 'sample-team');
+  for (const path of ['tasks/', 'contacts/', 'subtasks/?task_id=1', 'auth/session/', 'teams/'])
+    await api(path);
+  expect(request.mock.calls.map(([, options]) => options.headers['X-Join-Team'])).toEqual([
+    'sample-team',
+    'sample-team',
+    'sample-team',
+    undefined,
+    undefined,
+  ]);
 });

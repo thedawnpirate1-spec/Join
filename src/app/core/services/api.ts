@@ -6,9 +6,15 @@ export async function api(path: string, method = 'GET', body?: unknown): Promise
     .split('; ')
     .find((cookie) => cookie.startsWith('join_csrf='))
     ?.split('=')[1];
+  const team = sessionStorage.getItem('joinTeam');
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    'X-CSRFToken': csrf ?? '',
+  };
+  if (team && /^(tasks|subtasks|contacts)\//.test(path)) headers['X-Join-Team'] = team;
   const response = await fetch(prefix + path, {
     method,
-    headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf ?? '' },
+    headers,
     body: body === undefined ? undefined : JSON.stringify(body),
     cache: 'no-store',
   });
