@@ -20,6 +20,18 @@ export class AuthService {
       .toUpperCase(),
   );
   readonly ready = this.restore();
+  private channel =
+    typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('join-session');
+
+  constructor() {
+    // Tabs share cookies but keep separate board caches. Re-check the route with a fresh session.
+    if (this.channel) this.channel.onmessage = () => location.reload();
+  }
+
+  async afterReset() {
+    this.clearCaches();
+    await this.restore();
+  }
 
   private async restore() {
     try {
@@ -69,6 +81,7 @@ export class AuthService {
   }
 
   private clearCaches() {
+    this.channel?.postMessage('changed');
     this.member.set(false);
     this.tasks.clearCache();
     this.contacts.clearCache();

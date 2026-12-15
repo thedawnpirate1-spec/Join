@@ -39,6 +39,7 @@ export class Account {
       } else if (action === 'reset' || action === 'verify') {
         const [uid, token] = this.fragment?.split('/') ?? [];
         await api('auth/' + action + '/', 'POST', { uid, token, password: this.password });
+        if (action === 'reset') await this.auth.afterReset();
         this.password = this.confirmation = '';
         this.completed.set(true);
         this.message.set(

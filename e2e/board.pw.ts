@@ -97,7 +97,13 @@ test('two members switch boards, reset a password and remove only one account', 
   await register(page, first, password);
   await login(page, first, password);
   await saveTask(page, 'First private task');
+  const tab = await page.context().newPage();
+  await tab.goto('/join/board');
+  await expect(tab.getByText('First private task')).toBeVisible();
   await logout(page);
+  await expect(tab).toHaveURL(/\/login$/);
+  await expect(tab.getByText('First private task')).toHaveCount(0);
+  await tab.close();
   await register(page, second, password);
   await login(page, second, password);
   await saveTask(page, 'Second private task');
