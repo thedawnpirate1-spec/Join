@@ -6,11 +6,20 @@ Join is a collaborative Kanban board built as an Angular team project. This bran
 
 After signing in, use Workspaces in the header to create a team or return to your private board. Each tab remembers its own selection. Board requests with an X-Join-Team header require an active membership. Guests cannot select teams. Changes by other members appear after refreshing.
 
-The founder can invite an email address under Manage. Open the link with the matching account to preview the team and confirm membership. New users can register first and reopen the invitation after confirming their email. Links expire after seven days. Resending replaces the previous link and the owner can revoke a pending invitation.
+Open **Workspaces > Manage** to view the roster. The owner and admins can invite people by email or revoke pending links. Sign in with the matching address to preview and accept an invitation. New users can register first and reopen the invitation after confirming their email. Links expire after seven days. A successful resend replaces the previous link.
 
-All members can edit team tasks, subtasks and contacts. Leaving a team keeps its content available to the others. If the owner leaves, the longest-standing remaining member takes over and pending invitations are revoked. The last member must explicitly delete the team or wait for a new member to join before deleting their account.
+| Role   | Permissions within one team                                                                                            |
+| ------ | ---------------------------------------------------------------------------------------------------------------------- |
+| Viewer | Read and search the board, open tasks and see contacts.                                                                |
+| Member | Viewer access plus editing tasks, subtasks, positions and contacts. New invitations grant this role upon acceptance.   |
+| Admin  | Member access plus managing invitations, switching others between Member and Viewer, and removing members and viewers. |
+| Owner  | Admin access plus appointing or removing admins and transferring ownership.                                            |
 
-Run Django migrations through 0006 before starting this version. The Sprint 1 CGI demo upgrade alone does not install team tables.
+Choose an action beside a person and select Apply. A transfer makes the former owner a Member and revokes pending invitations. If the owner leaves or deletes their account, the longest-standing remaining Admin or Member takes over and pending invitations are revoked. If only Viewers would remain, transfer ownership explicitly first. The last person must delete the team explicitly or wait for another person to join before deleting their account.
+
+Role changes apply to the next API request. Refresh open tabs to update controls and clear previously loaded data. The API checks the roster version on membership changes and exits. Private boards and guest sessions are independent of team roles.
+
+Run Django migrations through 0007 before starting this version. Existing teams keep their previous owner and all other participants start as Members. The Sprint 1 CGI demo upgrade alone does not install team tables.
 
 ## Existing installations
 
