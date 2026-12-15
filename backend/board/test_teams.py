@@ -1,11 +1,11 @@
-from django.contrib.auth.models import User
-from django.test import TestCase
-from django.core import mail
-from django.utils import timezone
 from unittest.mock import patch
 
-from .models import Task
+from django.contrib.auth.models import User
+from django.core import mail
+from django.test import TestCase
+from django.utils import timezone
 
+from .models import Task
 
 
 class Teams(TestCase):
@@ -97,3 +97,31 @@ class Teams(TestCase):
         self.assertEqual(remove().status_code, 204)
         self.client.force_login(self.other)
         self.assertTrue(self.client.get(self.url).json()[0]["owner"])
+
+    def test_related_records_do_not_cross_teams_even_with_dual_membership(self):
+        second = self.post("", name="Other").json()["id"]
+
+        def create(resource, team, **fields):
+            return self.client.post(f"/api/join/{resource}/", fields, content_type="application/json",
+                                    HTTP_X_JOIN_TEAM=team)
+
+        contact = create("contacts", self.team, first_name="Ada", email=self.owner.email).json()["id"]
+        task = create("tasks", self.team, title="Design", priority="low", contact_ids=[contact]).json()["id"]
+        self.assertEqual(create("subtasks", self.team, title="Review", task_id=task).status_code, 201)
+        self.assertEqual(create("subtasks", second, title="Other", task_id=task).status_code, 400)
+        bad = create("tasks", second, title="Other", priority="low", contact_ids=[contact])
+        self.assertEqual(bad.status_code, 400)
+        for resource in ("tasks", "contacts", "subtasks"):
+            self.assertEqual(self.client.get(f"/api/join/{resource}/", HTTP_X_JOIN_TEAM=second).json(), [])
+        token = self.invite()
+        self.client.force_login(self.other)
+        self.post("accept/", token=token)
+        for resource in ("tasks", "contacts", "subtasks"):
+            url = f"/api/join/{resource}/"
+            self.assertEqual(len(self.client.get(url, **self.headers).json()), 1)
+            self.assertEqual(self.client.get(url).json(), [])
+        result = self.client.patch(self.tasks + task + "/", {"title": "Revised"},
+                                   content_type="application/json", **self.headers)
+        self.assertEqual(result.status_code, 200)
+        self.client.force_login(self.owner)
+        self.assertEqual(self.client.get(self.tasks, **self.headers).json()[0]["title"], "Revised")
