@@ -1,3 +1,4 @@
+from django.core import mail
 from django.test import Client, TestCase
 
 
@@ -43,8 +44,9 @@ class JoinFlow(TestCase):
         contact = self.client.get(self.root + "contacts/").json()[0]
         self.send("auth/logout/", status=204)
         credentials = {"email": "dev@example.com", "password": "valid-password"}
-        self.send("auth/signup/", {**credentials, "name": "Dev"}, status=201)
-        self.send("auth/signup/", {**credentials, "name": "Dev"}, status=409)
+        self.send("auth/signup/", {"email": credentials["email"], "name": "Dev"}, status=202)
+        uid, token = mail.outbox[-1].body.split("#")[-1].strip().split("/")
+        self.send("auth/verify/", {"uid": uid, "token": token, "password": credentials["password"]}, status=204)
         self.send("auth/login/", credentials)
         self.assertEqual(self.client.get(self.root + "auth/session/").json()["name"], "Dev")
         self.assertEqual(self.client.get(self.root + "contacts/" + contact["id"] + "/").status_code, 404)

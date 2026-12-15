@@ -34,3 +34,24 @@ class AccountLinks(TestCase):
         self.assertEqual(self.client.get("/api/join/tasks/").status_code, 403)
         self.assertEqual(self.post("reset", **link).status_code, 400)
         self.assertTrue(self.client.login(username=self.email, password="new-password"))
+
+    def test_confirm_and_resend(self):
+        def signup():
+            self.assertEqual(self.post("signup", name="Dev", email=self.email).status_code, 202)
+
+        signup()
+        old = self.link("verify")
+        self.assertEqual(self.post("login", email=self.email, password=old["password"]).status_code, 403)
+        self.assertEqual(self.post("reset", **old).status_code, 400)
+        with self.settings(PASSWORD_RESET_TIMEOUT=-1):
+            self.assertEqual(self.post("verify", **old).status_code, 400)
+        cache.clear()
+        signup()
+        current = self.link("verify")
+        self.assertEqual(self.post("verify", **old).status_code, 400)
+        self.assertEqual(self.post("verify", **current).status_code, 204)
+        self.assertEqual(self.post("verify", **current).status_code, 400)
+        cache.clear()
+        signup()
+        self.assertEqual(len(mail.outbox), 2)
+        self.assertTrue(self.client.login(username=self.email, password=current["password"]))

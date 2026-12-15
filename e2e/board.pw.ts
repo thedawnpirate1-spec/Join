@@ -32,11 +32,11 @@ test('member signs up, logs in and saves a card on the separate board', async ({
   await page.goto('/join/signup');
   await page.getByPlaceholder('Name', { exact: true }).fill('Test Member');
   await page.getByPlaceholder('Email').fill(email);
-  await page.getByPlaceholder('Password', { exact: true }).fill(password);
-  await page.getByPlaceholder('Confirm Password').fill(password);
   await page.locator('label[for="privacy-checkbox"]').click();
   await page.getByRole('button', { name: 'Sign up' }).click();
-  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByText(/Check your inbox/)).toBeVisible();
+  await openMail(page, email, 'Activate account', password);
+  await page.getByText('Back to login').click();
   await page.getByPlaceholder('Email').fill(email);
   await page.getByPlaceholder('Password', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Log in', exact: true }).click();
@@ -53,3 +53,13 @@ test('mobile guest sees the reset notice and can open the demo board', async ({ 
   await page.getByRole('link', { name: /Board/i }).click();
   await expect(page.getByText('Plan the portfolio relaunch')).toBeVisible();
 });
+
+async function openMail(page: Page, email: string, button: string, password: string) {
+  const mail = await page.request.get('/test-inbox/', { params: { email } });
+  expect(mail.ok()).toBeTruthy();
+  await page.goto((await mail.json()).url);
+  await page.getByLabel('New password').fill(password);
+  await page.getByLabel('Confirm password').fill(password);
+  await page.getByRole('button', { name: button }).click();
+  await expect(page.getByRole('status')).toContainText(/Email confirmed|Password changed/);
+}

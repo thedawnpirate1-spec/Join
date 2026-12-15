@@ -4,7 +4,7 @@ import logging
 
 from django.conf import settings
 from django.contrib.auth.models import User
-from django.contrib.auth.tokens import default_token_generator
+from django.contrib.auth.tokens import PasswordResetTokenGenerator, default_token_generator
 from django.core.cache import cache
 from django.core.mail import send_mail
 from django.db import transaction
@@ -50,14 +50,54 @@ def request_link(data):
     return Response(status=202)
 
 
+class Signup(Address):
+    name = serializers.CharField(max_length=150)
+
+
+class Verification(PasswordResetTokenGenerator):
+    key_salt = "board.verify"
+
+
+verification = Verification()
+
+
+def pending_key(email):
+    return "pending:" + hashlib.sha256(email.encode()).hexdigest()
+
+
+def signup(data):
+    form = Signup(data=data)
+    form.is_valid(raise_exception=True)
+    email = form.validated_data["email"].lower()
+    key = pending_key(email)
+    if cache.add(key, True, timeout=60):
+        with transaction.atomic():
+            if User.objects.filter(username=email).exists():
+                return Response(status=202)
+            user, _ = User.objects.get_or_create(username=key, defaults={"is_active": False, "email": email})
+            user.first_name = form.validated_data["name"]
+            # A fresh unusable password invalidates previous verification links.
+            user.set_unusable_password()
+            user.save(update_fields=["first_name", "password"])
+        deliver(user, "verify", verification, "Confirm your Join email")
+    return Response(status=202)
+
+
 @transaction.atomic
-def redeem(data):
+def redeem(data, operation):
     form = Redeem(data=data)
     form.is_valid(raise_exception=True)
     values = form.validated_data
-    user = User.objects.select_for_update().filter(pk=values["uid"], is_active=True).first()
-    if not user or not default_token_generator.check_token(user, values["token"]):
+    activating = operation == "verify"
+    generator = verification if activating else default_token_generator
+    user = User.objects.select_for_update().filter(pk=values["uid"], is_active=not activating).first()
+    if not user or not generator.check_token(user, values["token"]):
         return Response({"detail": "Invalid or expired link"}, status=400)
+    if activating:
+        if user.username != pending_key(user.email) or User.objects.filter(username=user.email).exists():
+            return Response({"detail": "Invalid or expired link"}, status=400)
+        user.username = user.email
+        user.is_active = True
     user.set_password(values["password"])
-    user.save(update_fields=["password"])
+    user.save(update_fields=["password", "username", "is_active"])
     return Response(status=204)

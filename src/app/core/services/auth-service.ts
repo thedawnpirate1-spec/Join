@@ -48,9 +48,9 @@ export class AuthService {
     this.member.set(kind === 'login');
   }
 
-  async signUp(email: string, password: string, name: string) {
+  async signUp(email: string, name: string) {
     await api('auth/session/');
-    await api('auth/signup/', 'POST', { email, password, name });
+    await api('auth/signup/', 'POST', { email, name });
   }
 
   rename(name: string) {

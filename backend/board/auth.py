@@ -1,6 +1,6 @@
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.models import User
-from django.db import IntegrityError, transaction
+from django.db import transaction
 from django.middleware.csrf import get_token
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_protect
@@ -10,7 +10,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
-from .links import redeem, request_link
+from .links import redeem, request_link, signup
 from .demo import refresh_guest_board
 from .models import Contact, Task
 from .workspaces import current_workspace, personal_key
@@ -19,11 +19,6 @@ from .workspaces import current_workspace, personal_key
 class Credentials(serializers.Serializer):
     email = serializers.EmailField(max_length=150)
     password = serializers.CharField(max_length=256, trim_whitespace=False, write_only=True)
-
-
-class Registration(Credentials):
-    name = serializers.CharField(max_length=150)
-    password = serializers.CharField(min_length=6, max_length=256, trim_whitespace=False, write_only=True)
 
 
 @method_decorator(csrf_protect, name="dispatch")
@@ -49,23 +44,12 @@ class SessionView(APIView):
         data = request.data
         if operation == "forgot":
             return request_link(data)
-        if operation == "reset":
-            return redeem(data)
+        if operation in ("reset", "verify"):
+            return redeem(data, operation)
+        if operation == "signup":
+            return signup(data)
         if operation in ("profile", "delete"):
             return manage_account(request, operation)
-        if operation == "signup":
-            form = Registration(data=data)
-            form.is_valid(raise_exception=True)
-            data = form.validated_data
-            email = data["email"].lower()
-            try:
-                with transaction.atomic():
-                    user = User.objects.create_user(username=email, email=email, first_name=data["name"], password=data["password"])
-                    first, _, last = data["name"].partition(" ")
-                    Contact.objects.create(workspace=personal_key(user), first_name=first, last_name=last, email=email)
-            except IntegrityError:
-                return Response({"detail": "EMAIL_EXISTS"}, status=409)
-            return Response(status=201)
         if operation == "logout":
             logout(request)
             get_token(request)

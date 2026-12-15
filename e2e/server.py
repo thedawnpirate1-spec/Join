@@ -17,8 +17,23 @@ if not (web / "index.html").is_file():
 sys.path.insert(0, str(root / "backend"))
 os.environ.update(DJANGO_SETTINGS_MODULE="board.settings", JOIN_DATABASE="file:join_e2e?mode=memory&cache=shared",
                   JOIN_LOCAL="1", JOIN_HOSTS="127.0.0.1")
+os.environ["JOIN_PUBLIC_URL"] = "http://127.0.0.1:8766/join"
 django.setup()
+from django.conf import settings
+from django.core import mail
+from django.http import JsonResponse
+settings.EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
 from board.urls import urlpatterns
+
+
+def inbox(request):
+    for message in reversed(getattr(mail, "outbox", [])):
+        if message.to == [request.GET.get("email")]:
+            return JsonResponse({"url": message.body.split()[-1]})
+    return JsonResponse({}, status=404)
+
+
+urlpatterns.append(re_path(r"^test-inbox/$", inbox))
 
 
 def frontend(request, path):
