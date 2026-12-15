@@ -31,6 +31,14 @@ npm start
 
 Open http://localhost:4200/join/ and select Guest log in. Angular proxies /api/join/ to Django. On Linux and macOS use .venv/bin/python and export JOIN_LOCAL=1 in the backend shell.
 
+## Account mail
+
+New members choose a password after opening the confirmation link. Existing accounts keep their login. To request a new link, repeat signup after one minute. Password recovery starts at Forgot password. Both links expire after one hour.
+
+With JOIN_LOCAL=1 Django prints messages to the development console. Keep these links private. Playwright uses its own in-memory mailbox on loopback. The test inbox exists only in e2e/server.py.
+
+Before any release set JOIN_PUBLIC_URL to the canonical HTTPS client URL including /join. Configure JOIN_FROM_EMAIL, JOIN_SMTP_HOST, JOIN_SMTP_PORT (default 587 with STARTTLS), JOIN_SMTP_USER and JOIN_SMTP_PASSWORD in the private service environment. Verify delivery to an authorized mailbox and monitor delivery failures before enabling signups. This branch has only been tested with local mail. A successful request alone does not confirm delivery.
+
 ## Verification
 
 ```powershell
@@ -60,6 +68,6 @@ The initial migration creates the schema and the second seeds the guest board. E
 
 The [CGI entry point](deploy/join.cgi) is specific to the portfolio host. For another installation, change the allowed hosts and trusted HTTPS origins before deployment. Keep the application package in ~/join-sprint1/board and the vendor libraries, original installation and persistent state in ~/join-private outside the document root. Do not copy a seed database over live state.
 
-The CGI process backs up an existing SQLite installation before adding the demo clock. Its first request checks the schema under a file lock when an upgrade is needed. The backup must pass SQLite quick_check before the migration can proceed. To roll back the application, switch back to the previous document root. The new table is additive. Do not restore an old snapshot over newer work.
+The CGI process backs up an existing SQLite installation before adding the demo clock. Its first request checks the schema under a file lock when an upgrade is needed. The backup must pass SQLite quick_check before the migration can proceed. This backup covers the demo migration only. Before a future private-board release, prepare a separate application directory, update the CGI import path and take a fresh backup. If rollback is needed, keep Join offline until a version that enforces private workspaces is available. Do not restore an old snapshot over newer work.
 
 Run `python backend/check_concurrent_guests.py` to test simultaneous logins. On Linux this also checks the upgrade and the snapshot against a disposable database.
