@@ -52,6 +52,12 @@
         @for (task of todoTasks; track task.id) {
           <div
             class="task-wrapper"
+            role="button"
+            tabindex="0"
+            aria-haspopup="dialog"
+            [attr.aria-label]="task.title"
+            (keydown.enter)="openTaskDialog(task)"
+            (keydown.space)="$event.preventDefault(); openTaskDialog(task)"
             cdkDrag
             [cdkDragDisabled]="savingOrder"
             [cdkDragStartDelay]="{ touch: 500, mouse: 0 }"
@@ -89,6 +95,12 @@
         @for (task of inProgressTasks; track task.id) {
           <div
             class="task-wrapper"
+            role="button"
+            tabindex="0"
+            aria-haspopup="dialog"
+            [attr.aria-label]="task.title"
+            (keydown.enter)="openTaskDialog(task)"
+            (keydown.space)="$event.preventDefault(); openTaskDialog(task)"
             cdkDrag
             [cdkDragDisabled]="savingOrder"
             [cdkDragStartDelay]="{ touch: 500, mouse: 0 }"
@@ -126,6 +138,12 @@
         @for (task of awaitFeedbackTasks; track task.id) {
           <div
             class="task-wrapper"
+            role="button"
+            tabindex="0"
+            aria-haspopup="dialog"
+            [attr.aria-label]="task.title"
+            (keydown.enter)="openTaskDialog(task)"
+            (keydown.space)="$event.preventDefault(); openTaskDialog(task)"
             cdkDrag
             [cdkDragDisabled]="savingOrder"
             [cdkDragStartDelay]="{ touch: 500, mouse: 0 }"
@@ -163,6 +181,12 @@
         @for (task of doneTasks; track task.id) {
           <div
             class="task-wrapper"
+            role="button"
+            tabindex="0"
+            aria-haspopup="dialog"
+            [attr.aria-label]="task.title"
+            (keydown.enter)="openTaskDialog(task)"
+            (keydown.space)="$event.preventDefault(); openTaskDialog(task)"
             cdkDrag
             [cdkDragDisabled]="savingOrder"
             [cdkDragStartDelay]="{ touch: 500, mouse: 0 }"

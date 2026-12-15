@@ -1,5 +1,15 @@
 <div class="dialog-backdrop" (click)="onClose()"></div>
-<div class="dialog-window">
+<div
+  class="dialog-window"
+  role="dialog"
+  aria-modal="true"
+  [attr.aria-label]="task?.title || 'Task details'"
+  tabindex="-1"
+  cdkTrapFocus
+  [cdkTrapFocusAutoCapture]="true"
+  cdkFocusInitial
+  (keydown.escape)="onClose()"
+>
   <div class="dialog-scroll">
     @if (error()) {
       <p role="alert">{{ error() }}</p>
@@ -16,13 +26,30 @@
         >
           {{ categoryLabel }}
         </span>
-        <button class="close-btn" (click)="onClose()" title="Close">
+        <button type="button" class="close-btn" (click)="onClose()" title="Close">
           <img src="Assets/icons/close-icon.svg" alt="Close" />
         </button>
       </div>
 
       <h2 class="task-title">{{ task.title }}</h2>
 
+      <div class="detail-row">
+        <label class="detail-label" for="task-status">Status</label>
+        <select id="task-status" class="form-input" [(ngModel)]="status" [disabled]="moving()">
+          <option value="todo">To do</option>
+          <option value="in_progress">In progress</option>
+          <option value="await_feedback">Await feedback</option>
+          <option value="done">Done</option>
+        </select>
+        <button
+          type="button"
+          class="footer-btn"
+          [disabled]="moving() || task.status === status"
+          (click)="move()"
+        >
+          Move
+        </button>
+      </div>
       @if (task.description) {
         <p class="task-description">{{ task.description }}</p>
       }
@@ -142,7 +169,7 @@
     @if (task && isEditMode) {
       <form class="edit-form" (ngSubmit)="saveTask()" novalidate>
         <div class="edit-header">
-          <button class="close-btn" (click)="onClose()" title="Close">
+          <button type="button" class="close-btn" (click)="onClose()" title="Close">
             <img src="Assets/icons/close-icon.svg" alt="Close" />
           </button>
         </div>

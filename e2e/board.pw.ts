@@ -33,6 +33,24 @@ test('member signs up, logs in and saves a card on the separate board', async ({
   await login(page, email, password);
   await saveTask(page, 'Check member persistence');
   await expect(page.getByText('Plan the portfolio relaunch')).toHaveCount(0);
+  const card = page.getByRole('button', { name: 'Check member persistence' });
+  await card.focus();
+  await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByLabel('Status')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(card).toBeFocused();
+  await page.keyboard.press('Space');
+  await dialog.getByLabel('Status').selectOption('done');
+  await dialog.getByRole('button', { name: 'Move', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await page.reload();
+  await expect(
+    page
+      .locator('.board-column')
+      .filter({ has: page.getByRole('heading', { name: 'Done' }) })
+      .getByText('Check member persistence'),
+  ).toBeVisible();
 });
 
 test('mobile guest sees the reset notice and can open the demo board', async ({ page }) => {

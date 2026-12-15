@@ -8,8 +8,9 @@ import {
   Output,
   inject,
 } from '@angular/core';
+import { CdkTrapFocus } from '@angular/cdk/a11y';
 import { FormsModule } from '@angular/forms';
-import { Task, Priority } from '../core/models/task.model';
+import { Task, Priority, TaskStatus } from '../core/models/task.model';
 import { Subtask } from '../core/models/subtask.model';
 import { Contact } from '../core/models/contact.model';
 import { TaskService } from '../core/services/task.service';
@@ -25,7 +26,14 @@ import { getCategoryDisplayLabel, getPriorityDisplayLabel } from '../core/utils/
 /** Task detail dialog: view mode plus an in-place edit mode for the same task. */
 @Component({
   selector: 'app-edit-task',
-  imports: [FormsModule, Avatar, SubtaskList, PrioritySelector, ContactAssignDropdown],
+  imports: [
+    CdkTrapFocus,
+    FormsModule,
+    Avatar,
+    SubtaskList,
+    PrioritySelector,
+    ContactAssignDropdown,
+  ],
   templateUrl: './edit-task.html',
   styleUrl: './edit-task.scss',
 })
@@ -63,6 +71,25 @@ export class EditTask implements OnInit {
   allContacts: Contact[] = [];
 
   isEditMode = false;
+  status: TaskStatus = 'todo';
+  moving = signal(false);
+
+  async move() {
+    if (!this.task || this.moving() || this.status === this.task.status) return;
+    this.moving.set(true);
+    this.error.set('');
+    try {
+      this.task = await this.taskService.updateTask(this.task.id, this.task.version, {
+        status: this.status,
+      });
+      this.changed.emit();
+      this.close.emit();
+    } catch (error) {
+      this.failed(error);
+    } finally {
+      this.moving.set(false);
+    }
+  }
 
   editTitle = '';
   editDescription = '';
@@ -82,6 +109,7 @@ export class EditTask implements OnInit {
     this.error.set('');
     try {
       this.task = await this.taskService.getTask(this.taskId);
+      this.status = this.task.status;
       this.subtasks = await this.subtaskService.getSubtasks(this.taskId);
       this.assignedContacts = await this.taskService.getAssignedContacts(this.task.id);
       this.changeDetectorRef.detectChanges();
