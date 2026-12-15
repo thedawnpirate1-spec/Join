@@ -1,3 +1,5 @@
+import { readOnly } from '../core/services/workspace';
+import { ToastService } from '../core/services/toast.service';
 import { Component, OnInit, inject, ChangeDetectorRef } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, NavigationEnd } from '@angular/router';
@@ -17,6 +19,8 @@ import { Avatar } from '../shared/avatar/avatar';
   styleUrl: './contacts.scss',
 })
 export class Contacts implements OnInit {
+  readonly readOnly = readOnly;
+  private feedback = inject(ToastService);
   private contactService = inject(ContactService);
   private router = inject(Router);
   private cdr = inject(ChangeDetectorRef);
@@ -70,7 +74,7 @@ export class Contacts implements OnInit {
       this.refreshSelectedContact();
       this.cdr.detectChanges();
     } catch (e) {
-      console.error('Error loading contacts:', e);
+      this.feedback.showError('Could not load contacts. Please try again.');
     }
   }
 
@@ -157,7 +161,7 @@ export class Contacts implements OnInit {
       await this.loadContacts();
       this.cdr.detectChanges();
     } catch (e) {
-      console.error('Error saving contact:', e);
+      this.feedback.showError('Could not save contact. Please try again.');
     }
   }
 
@@ -200,7 +204,7 @@ export class Contacts implements OnInit {
       await this.loadContacts();
       this.cdr.detectChanges();
     } catch (e) {
-      console.error('Error deleting contact:', e);
+      this.feedback.showError('Could not delete contact. Please try again.');
     }
   }
 

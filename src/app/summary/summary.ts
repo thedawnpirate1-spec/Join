@@ -1,3 +1,4 @@
+import { ToastService } from '../core/services/toast.service';
 import { Component, OnInit, inject, ChangeDetectorRef } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { TaskService } from '../core/services/task.service';
@@ -15,6 +16,7 @@ import { Task } from '../core/models/task.model';
   styleUrl: './summary.scss',
 })
 export class Summary implements OnInit {
+  private feedback = inject(ToastService);
   private taskService = inject(TaskService);
   private authService = inject(AuthService);
   private changeDetectorRef = inject(ChangeDetectorRef);
@@ -45,12 +47,7 @@ export class Summary implements OnInit {
    * Determines if the currently logged in user is a guest user.
    */
   get isGuest(): boolean {
-    return (
-      !this.userName ||
-      this.userName === 'Guest User' ||
-      this.userName === 'Guest' ||
-      this.userName === 'User'
-    );
+    return !this.authService.member();
   }
 
   /**
@@ -101,7 +98,7 @@ export class Summary implements OnInit {
       });
       this.processTasks(tasks);
     } catch (error) {
-      console.error('Error loading summary metrics:', error);
+      this.feedback.showError('Could not load summary metrics. Please try again.');
     }
   }
 
@@ -149,7 +146,7 @@ export class Summary implements OnInit {
       const name = await this.authService.getUserName();
       this.userName = name && name.trim() ? name : 'Guest';
     } catch (error) {
-      console.error('Error loading user name:', error);
+      this.feedback.showError('Could not load user name. Please try again.');
       this.userName = 'Guest';
     }
   }

@@ -1,9 +1,18 @@
-import { Component, OnInit, Input, Output, EventEmitter, inject, ChangeDetectorRef } from '@angular/core';
+import { ToastService } from '../core/services/toast.service';
+import {
+  Component,
+  OnInit,
+  Input,
+  Output,
+  EventEmitter,
+  inject,
+  ChangeDetectorRef,
+} from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { TaskService } from '../core/services/task.service';
-import { SubtaskService } from '../core/services/subtask.service';
+
 import { ContactService } from '../core/services/contact.service';
 import { Contact } from '../core/models/contact.model';
 import { Priority, Category, NewTask, TaskStatus } from '../core/models/task.model';
@@ -29,8 +38,9 @@ import { getTodayIsoString } from '../core/utils/date.utils';
   styleUrl: './add-task.scss',
 })
 export class AddTask implements OnInit {
+  private feedback = inject(ToastService);
   private taskService = inject(TaskService);
-  private subtaskService = inject(SubtaskService);
+  private saving = false;
   private contactService = inject(ContactService);
   private router = inject(Router);
   private route = inject(ActivatedRoute);
@@ -101,7 +111,7 @@ export class AddTask implements OnInit {
     try {
       this.contacts = await this.contactService.getContacts();
     } catch (error) {
-      console.error('Error loading contacts:', error);
+      this.feedback.showError('Could not load contacts. Please try again.');
     }
   }
 
@@ -180,15 +190,20 @@ export class AddTask implements OnInit {
   /** Saves the task and all its subtasks. */
   async onSubmit() {
     this.showValidationErrors = true;
-    if (!this.isFormValid()) return;
+    if (this.saving || !this.isFormValid()) return;
+    this.saving = true;
 
     try {
       const newTask = this.buildNewTaskPayload();
-      const created = await this.taskService.addTask(newTask, this.selectedContactIds);
-      await this.persistSubtasks(created.id);
+      await this.taskService.addTask(
+        newTask,
+        this.selectedContactIds,
+        this.subtasks.map((sub) => sub.title),
+      );
       this.showSuccessAndClose();
     } catch (error) {
-      console.error('Error saving task:', error);
+      this.saving = false;
+      this.feedback.showError('Could not save this task. Check the fields and try again.');
     }
   }
 
@@ -202,13 +217,6 @@ export class AddTask implements OnInit {
       category: this.category,
       status: this.initialStatus,
     };
-  }
-
-  /** Creates each locally-drafted subtask against the newly saved task. */
-  private async persistSubtasks(taskId: string): Promise<void> {
-    for (const sub of this.subtasks) {
-      await this.subtaskService.addSubtask({ task_id: taskId, title: sub.title, done: false });
-    }
   }
 
   /** Shows the success toast briefly, then closes the dialog or navigates back to the board. */

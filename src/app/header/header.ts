@@ -1,6 +1,7 @@
 import { Component, HostListener, signal, OnInit, inject } from '@angular/core';
 import { Router, RouterLink, NavigationEnd } from '@angular/router';
 import { filter } from 'rxjs/operators';
+import { activeName, readOnly, boardLabel } from '../core/services/workspace';
 import { AuthService } from '../core/services/auth-service';
 
 /** Component representing the application header. */
@@ -11,6 +12,9 @@ import { AuthService } from '../core/services/auth-service';
   styleUrl: './header.scss',
 })
 export class Header implements OnInit {
+  readonly readOnly = readOnly;
+  readonly boardLabel = boardLabel;
+  readonly activeName = activeName;
   readonly showHelpButton = signal(true);
   isMenuOpen = false;
   authService = inject(AuthService);

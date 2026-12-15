@@ -1,0 +1,212 @@
+<main>
+  <h1>Workspaces</h1>
+  <p>Choose where to work in this tab. Each board has its own tasks and contacts.</p>
+  <div role="status" aria-live="polite">{{ message() }}</div>
+  @if (token) {
+    <section class="invitation">
+      <h2>Team invitation</h2>
+      @if (preview(); as info) {
+        <p>
+          The team invited you to <strong>{{ info.name }}</strong
+          >. The owner is {{ info.owner }}. You join as a member and can edit shared tasks and
+          contacts. Your display name is visible to the team.
+        </p>
+        <button [disabled]="busy()" (click)="accept()">Join team</button>
+      }
+      <button class="subtle" (click)="dismiss()" [disabled]="busy()">Dismiss</button>
+    </section>
+  }
+  @if (unavailable()) {
+    <p role="alert">Your board is unavailable. Restore it in Projects or open another board.</p>
+  }
+  <section>
+    <div class="row">
+      <div>
+        <h2>Private board</h2>
+        <small>{{ !active() ? 'Current workspace · ' : '' }}Only you</small>
+      </div>
+      <div class="actions">
+        <button
+          class="subtle"
+          [attr.aria-expanded]="catalog() === 'private'"
+          (click)="catalog.set(catalog() === 'private' ? '' : 'private')"
+        >
+          Private projects
+        </button>
+        <button (click)="open()" [disabled]="busy()">Open private board</button>
+      </div>
+    </div>
+    @if (catalog() === 'private') {
+      <app-projects />
+    }
+  </section>
+  <h2>Your teams</h2>
+  <form (ngSubmit)="create()">
+    <label
+      >Team name<input
+        name="team"
+        [(ngModel)]="name"
+        maxlength="80"
+        placeholder="e.g. Studio North"
+        required
+    /></label>
+    <button [disabled]="busy() || !name.trim()">Create team</button>
+  </form>
+  @for (team of teams(); track team.id) {
+    <section>
+      <div class="row">
+        <div>
+          <h3>{{ team.name }}</h3>
+          <small
+            >{{ active() === team.id ? 'Current workspace · ' : '' }}{{ team.role | titlecase }} ·
+            {{ team.members.length }} {{ team.members.length === 1 ? 'person' : 'people' }}</small
+          >
+        </div>
+        <div class="actions">
+          <button
+            class="subtle"
+            [disabled]="busy()"
+            [attr.aria-expanded]="expanded() === team.id"
+            (click)="manage(team)"
+          >
+            {{ expanded() === team.id ? 'Close' : 'Manage' }}
+          </button>
+          <button
+            class="subtle"
+            [attr.aria-expanded]="catalog() === team.id"
+            (click)="catalog.set(catalog() === team.id ? '' : team.id)"
+          >
+            Team projects
+          </button>
+          <button (click)="open(team)" [disabled]="busy()">Open team board</button>
+        </div>
+      </div>
+      @if (catalog() === team.id) {
+        <app-projects [team]="team" />
+      }
+      @if (expanded() === team.id) {
+        <hr />
+        <h3>Members</h3>
+        <small
+          >Viewers can read the board. Members can edit it. Admins also manage invitations, members
+          and viewers. Only the owner can appoint admins or transfer ownership.</small
+        >
+        <ul>
+          @for (person of team.people; track person.id) {
+            <li class="row">
+              <div>
+                <strong>{{ person.name }}{{ person.self ? ' (you)' : '' }}</strong>
+                <small> #{{ person.id }} &middot; {{ person.role | titlecase }}</small>
+              </div>
+              @if (
+                !person.self &&
+                (team.owner ||
+                  (team.role === 'admin' && (person.role === 'viewer' || person.role === 'member')))
+              ) {
+                <div class="actions">
+                  <select
+                    #choice="ngModel"
+                    [ngModel]="''"
+                    [attr.aria-label]="'Action for ' + person.name + ' #' + person.id"
+                    [disabled]="busy()"
+                  >
+                    <option value="">Choose action</option>
+                    @if (person.role !== 'viewer') {
+                      <option value="viewer">Make viewer</option>
+                    }
+                    @if (person.role !== 'member') {
+                      <option value="member">Make member</option>
+                    }
+                    @if (team.owner) {
+                      @if (person.role !== 'admin') {
+                        <option value="admin">Make admin</option>
+                      }
+                      <option value="transfer">Transfer ownership</option>
+                    }
+                    <option value="remove">Remove from team</option>
+                  </select>
+                  <button
+                    [disabled]="busy() || !choice.value"
+                    (click)="change(team, person, choice.value); choice.reset('')"
+                  >
+                    Apply
+                  </button>
+                </div>
+              }
+            </li>
+          }
+        </ul>
+        @if (team.owner || team.role === 'admin') {
+          <form (ngSubmit)="invite(team)" #invitation="ngForm">
+            <label
+              >Invite by email<input
+                type="email"
+                name="email"
+                placeholder="name@example.com"
+                maxlength="150"
+                [(ngModel)]="email"
+                required
+                email
+            /></label>
+            <button [disabled]="busy() || invitation.invalid">Send invitation</button>
+          </form>
+          @for (address of team.pending; track address) {
+            <p class="row">
+              <span>Pending · {{ address }}</span
+              ><button class="subtle" (click)="invite(team, address)" [disabled]="busy()">
+                Revoke
+              </button>
+            </p>
+          }
+        }
+        <hr />
+        @if (leaving() !== team.id) {
+          <button class="danger" [disabled]="busy()" (click)="leaving.set(team.id)">
+            {{ team.members.length === 1 ? 'Delete team' : 'Leave team' }}
+          </button>
+        } @else {
+          @if (team.members.length === 1) {
+            <p>
+              This permanently deletes every project, board, task and contact in this team,
+              including archived items.
+            </p>
+            <label
+              >Type DELETE to confirm<input [(ngModel)]="confirmation" autocomplete="off"
+            /></label>
+          } @else {
+            <p>
+              You will lose access to this team.
+              @if (team.owner) {
+                @if (team.successor) {
+                  {{ team.successor }} will become owner and pending invitations will be revoked.
+                } @else {
+                  Transfer ownership before leaving a team of viewers.
+                }
+              }
+            </p>
+          }
+          <div class="actions">
+            <button
+              class="danger"
+              [disabled]="
+                busy() ||
+                (team.owner && team.members.length > 1 && !team.successor) ||
+                (team.members.length === 1 && confirmation !== 'DELETE')
+              "
+              (click)="leave(team)"
+            >
+              Confirm {{ team.members.length === 1 ? 'deletion' : 'exit' }}
+            </button>
+            <button class="subtle" (click)="leaving.set(''); confirmation = ''" [disabled]="busy()">
+              Cancel
+            </button>
+          </div>
+        }
+      }
+    </section>
+  } @empty {
+    @if (!busy()) {
+      <p>Create a team or open an invitation from your inbox.</p>
+    }
+  }
+</main>

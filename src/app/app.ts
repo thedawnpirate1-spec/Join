@@ -26,6 +26,8 @@ export class App {
 
   /** Whether the current route is login/signup, which hide the navbar/header chrome. */
   get isAuthPage(): boolean {
-    return this.router.url === '/login' || this.router.url === '/signup';
+    return ['/login', '/signup', '/forgot', '/reset', '/verify'].includes(
+      this.router.url.split(/[?#]/)[0],
+    );
   }
 }

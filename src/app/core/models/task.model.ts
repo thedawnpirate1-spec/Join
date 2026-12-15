@@ -10,6 +10,7 @@ export type Category = 'user_story' | 'technical_task';
 /** A task tracked on the board. */
 export interface Task {
   id: string;
+  version: number;
   title: string;
   description: string | null;
   due_date: string | null;
@@ -22,7 +23,7 @@ export interface Task {
 }
 
 /** Payload for creating a task; server-assigned and defaulted fields are omitted. */
-export type NewTask = Omit<Task, 'id' | 'created_at' | 'status' | 'position'> & {
+export type NewTask = Omit<Task, 'version' | 'id' | 'created_at' | 'status' | 'position'> & {
   status?: TaskStatus;
   position?: number;
 };

@@ -289,6 +289,13 @@
 
 .task-wrapper {
   cursor: grab;
+  &.cdk-drag-disabled {
+    cursor: pointer;
+  }
+  &:focus-visible {
+    outline: 3px solid #12658d;
+    outline-offset: 3px;
+  }
 
   &.hidden {
     display: none;

@@ -19,22 +19,14 @@ export class Signup {
 
   name = '';
   email = '';
-  password = '';
-  confirmPassword = '';
   acceptedPrivacy = false;
 
   isLoading = signal(false);
 
   nameError = signal('');
   emailError = signal('');
-  passwordError = signal('');
-  confirmPasswordError = signal('');
   privacyError = signal('');
   successMessage = signal('');
-  showSuccessToast = signal(false);
-
-  showPassword = signal(false);
-  showConfirmPassword = signal(false);
   isCheckboxHovered = false;
 
   /** Icon path for the privacy-policy checkbox, reflecting checked and hover state. */
@@ -75,29 +67,6 @@ export class Signup {
     }
   }
 
-  /** Validates the password field, setting `passwordError` if blank or too short. */
-  validatePasswordField(): void {
-    const trimmedPassword = this.password.trim();
-    if (!trimmedPassword) {
-      this.passwordError.set('This field is required');
-    } else if (trimmedPassword.length < 6) {
-      this.passwordError.set('Password must be at least 6 characters long.');
-    } else {
-      this.passwordError.set('');
-    }
-  }
-
-  /** Validates the confirm-password field, setting `confirmPasswordError` if blank or mismatched. */
-  validateConfirmPasswordField(): void {
-    if (!this.confirmPassword.trim()) {
-      this.confirmPasswordError.set('This field is required');
-    } else if (this.password !== this.confirmPassword) {
-      this.confirmPasswordError.set("Your passwords don't match. Please try again.");
-    } else {
-      this.confirmPasswordError.set('');
-    }
-  }
-
   /** Re-validates the email field live, but only once it already has an error to clear. */
   onEmailChange(): void {
     if (!this.emailError()) {
@@ -105,29 +74,6 @@ export class Signup {
     }
 
     this.validateEmailField();
-  }
-
-  /** Re-validates the password field live once the user has typed or it already has an error. */
-  onPasswordChange(): void {
-    if (this.password.length > 0 || this.passwordError()) {
-      this.validatePasswordField();
-    } else {
-      this.passwordError.set('');
-    }
-  }
-
-  /**
-   * Toggles visibility of the primary password input field.
-   */
-  togglePasswordVisibility(): void {
-    this.showPassword.update((value) => !value);
-  }
-
-  /**
-   * Toggles visibility of the confirm password input field.
-   */
-  toggleConfirmPasswordVisibility(): void {
-    this.showConfirmPassword.update((value) => !value);
   }
 
   /**
@@ -150,57 +96,26 @@ export class Signup {
     this.isLoading.set(true);
 
     try {
-      await this.authService.signUp(this.email.trim(), this.password, this.name.trim());
-      this.showSuccessToast.set(true);
-      setTimeout(() => this.router.navigateByUrl('/login'), 1200);
+      await this.authService.signUp(this.email.trim(), this.name.trim());
+      this.successMessage.set(
+        'Check your inbox if this address is new. The link expires in one hour. Wait a minute before resending.',
+      );
     } catch (error: any) {
-      this.emailError.set(this.resolveSignupErrorMessage(error));
+      this.emailError.set(
+        error?.status === 429 ? 'Try again later.' : 'Check your details and try again.',
+      );
     } finally {
       this.isLoading.set(false);
     }
-  }
-
-  /** Maps a signup failure to a user-facing message, distinguishing duplicate-email and rate-limit cases. */
-  private resolveSignupErrorMessage(error: any): string {
-    if (this.isDuplicateEmailError(error)) return 'This email address is already registered.';
-    if (this.isRateLimitError(error)) return 'Too many requests. Please try again later.';
-    return 'Signup failed. Please try again.';
-  }
-
-  /** Whether a signup error indicates the email is already registered. */
-  private isDuplicateEmailError(error: any): boolean {
-    return (
-      error?.message === 'EMAIL_EXISTS' ||
-      error?.message?.toLowerCase().includes('already registered') ||
-      error?.message?.toLowerCase().includes('already in use') ||
-      error?.message?.toLowerCase().includes('user already exists')
-    );
-  }
-
-  /** Whether an auth error represents a rate-limit response. */
-  private isRateLimitError(error: any): boolean {
-    return (
-      error?.status === 429 ||
-      error?.message?.toLowerCase().includes('rate limit') ||
-      error?.message?.includes('429')
-    );
   }
 
   /** Validates all signup fields, including privacy acceptance, returning overall validity. */
   private validateForm(): boolean {
     this.validateNameField();
     this.validateEmailField();
-    this.validatePasswordField();
-    this.validateConfirmPasswordField();
     this.validatePrivacyAcceptance();
 
-    return !(
-      this.nameError() ||
-      this.emailError() ||
-      this.passwordError() ||
-      this.confirmPasswordError() ||
-      this.privacyError()
-    );
+    return !(this.nameError() || this.emailError() || this.privacyError());
   }
 
   /** Validates that the privacy policy has been accepted, setting `privacyError` otherwise. */
@@ -217,8 +132,6 @@ export class Signup {
   clearErrors(): void {
     this.nameError.set('');
     this.emailError.set('');
-    this.passwordError.set('');
-    this.confirmPasswordError.set('');
     this.privacyError.set('');
     this.successMessage.set('');
   }
@@ -231,24 +144,6 @@ export class Signup {
   /** Clears the email field error. */
   clearEmailError(): void {
     this.emailError.set('');
-  }
-
-  /** Clears the password field error, hiding the reveal state if the field is now empty. */
-  clearPasswordError(): void {
-    this.passwordError.set('');
-
-    if (!this.password) {
-      this.showPassword.set(false);
-    }
-  }
-
-  /** Clears the confirm-password field error, hiding the reveal state if the field is now empty. */
-  clearConfirmPasswordError(): void {
-    this.confirmPasswordError.set('');
-
-    if (!this.confirmPassword) {
-      this.showConfirmPassword.set(false);
-    }
   }
 
   /** Clears the privacy-policy acceptance error. */

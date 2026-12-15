@@ -1,11 +1,4 @@
 <main class="signup-page">
-  @if (showSuccessToast()) {
-    <img
-      src="Assets/icons/signup-success-toast.png"
-      alt="You Signed Up successfully"
-      class="success-toast-image"
-    />
-  }
   <header class="signup-header">
     <svg
       width="101"
@@ -67,6 +60,7 @@
           <input
             type="text"
             name="name"
+            maxlength="150"
             autocomplete="name"
             placeholder="Name"
             [(ngModel)]="name"
@@ -90,6 +84,7 @@
           <input
             type="email"
             name="email"
+            maxlength="150"
             autocomplete="email"
             placeholder="Email"
             [(ngModel)]="email"
@@ -108,89 +103,7 @@
         }
       </div>
 
-      <div class="field-wrapper">
-        <div class="input-group">
-          <input
-            [type]="showPassword() ? 'text' : 'password'"
-            name="password"
-            autocomplete="new-password"
-            placeholder="Password"
-            [(ngModel)]="password"
-            class="signup-input"
-            [class.input-error]="passwordError()"
-            (blur)="validatePasswordField()"
-            (ngModelChange)="onPasswordChange()"
-            required
-          />
-
-          @if (!password) {
-            <img src="Assets/icons/lock-icon.svg" alt="" class="input-icon" />
-          } @else {
-            <button
-              type="button"
-              class="password-toggle-btn"
-              (click)="togglePasswordVisibility()"
-              [attr.aria-label]="showPassword() ? 'Hide password' : 'Show password'"
-            >
-              <img
-                [src]="
-                  showPassword()
-                    ? 'Assets/icons/visibility-icon.svg'
-                    : 'Assets/icons/visibility-off-icon.svg'
-                "
-                alt=""
-                class="password-toggle-icon"
-              />
-            </button>
-          }
-        </div>
-
-        @if (passwordError()) {
-          <p class="error-message">{{ passwordError() }}</p>
-        }
-      </div>
-
-      <div class="field-wrapper">
-        <div class="input-group">
-          <input
-            [type]="showConfirmPassword() ? 'text' : 'password'"
-            name="confirmPassword"
-            autocomplete="new-password"
-            placeholder="Confirm Password"
-            [(ngModel)]="confirmPassword"
-            class="signup-input"
-            [class.input-error]="confirmPasswordError()"
-            (blur)="validateConfirmPasswordField()"
-            (ngModelChange)="clearConfirmPasswordError()"
-            required
-          />
-
-          @if (!confirmPassword) {
-            <img src="Assets/icons/lock-icon.svg" alt="" class="input-icon" />
-          } @else {
-            <button
-              type="button"
-              class="password-toggle-btn"
-              (click)="toggleConfirmPasswordVisibility()"
-              [attr.aria-label]="showConfirmPassword() ? 'Hide password' : 'Show password'"
-            >
-              <img
-                [src]="
-                  showConfirmPassword()
-                    ? 'Assets/icons/visibility-icon.svg'
-                    : 'Assets/icons/visibility-off-icon.svg'
-                "
-                alt=""
-                class="password-toggle-icon"
-              />
-            </button>
-          }
-        </div>
-
-        @if (confirmPasswordError()) {
-          <p class="error-message">{{ confirmPasswordError() }}</p>
-        }
-      </div>
+      <p>Choose your password via email. Your board and contacts are private to your account.</p>
 
       <div class="privacy-wrapper">
         <label class="privacy-row">
@@ -223,11 +136,11 @@
       </div>
 
       @if (successMessage()) {
-        <p class="success-message">{{ successMessage() }}</p>
+        <p role="status" class="success-message">{{ successMessage() }}</p>
       }
 
       <button type="submit" class="signup-btn" [disabled]="isLoading()">
-        {{ isLoading() ? 'Signing up...' : 'Sign up' }}
+        {{ isLoading() ? 'Signing up...' : successMessage() ? 'Resend link' : 'Sign up' }}
       </button>
     </form>
   </section>

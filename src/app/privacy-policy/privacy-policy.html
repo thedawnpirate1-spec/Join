@@ -72,8 +72,10 @@
       <h2>4. User Accounts and Login Data</h2>
 
       <p>
-        Users may create an account or use the application as a guest. When an account is created,
-        the provided login information may be stored in the database used by the project.
+        Join stores your name and email during signup and sends you a confirmation link. Once you
+        confirm, Join stores a password hash. You can request a password reset by email. Both types
+        of link expire after one hour. You can change your display name or delete your account and
+        private board under My profile.
       </p>
 
       <p>
@@ -86,11 +88,20 @@
       <h2>5. Storage of Data</h2>
 
       <p>
-        Data entered into Join may be stored using
-        <strong>Supabase</strong>. The data remains stored until it is deleted by the user, removed
-        by the project team or the project database is reset.
+        Join stores tasks and contacts in its own database. Guests share a public demo board. The
+        first guest login after each 24-hour period replaces all guest tasks, subtasks and contacts
+        with sample data. Each registered user has a private board and contact directory. The old
+        shared records remain in a private archive because they have no recorded owner. Contact the
+        operator about archived data. The data remains stored until it is deleted by the user,
+        removed by the project team or the project database is reset.
       </p>
 
+      <p>
+        Team members can see each other's display names and edit the team's tasks and contacts.
+        Owners can see pending email addresses. Join stores the invited address and a hash of the
+        invitation token. Links expire after seven days. Leaving a shared team or deleting your
+        account does not remove contributions from other members' team boards.
+      </p>
       <p>
         Since Join is a training project, the availability and permanent storage of data cannot be
         guaranteed.
@@ -110,8 +121,9 @@
       <h2>7. Cookies and Local Storage</h2>
 
       <p>
-        Join may use browser storage technologies such as local storage or session storage to save
-        login information, user preferences or application data.
+        Join uses session and CSRF cookies. It may also use browser storage technologies such as
+        local storage or session storage to save login information, user preferences or application
+        data.
       </p>
 
       <p>This data can be removed by clearing the browser storage or deleting the browser data.</p>

@@ -1,14 +1,11 @@
-import { Injectable, inject } from '@angular/core';
-import { SupabaseService } from './supabase.service';
+import { Injectable } from '@angular/core';
+import { api } from './api';
 import { Task, NewTask, TaskStatus } from '../models/task.model';
 import { Contact } from '../models/contact.model';
 
 /** Manages CRUD operations for tasks with a stale-while-revalidate in-memory cache. */
 @Injectable({ providedIn: 'root' })
 export class TaskService {
-  private supabase = inject(SupabaseService);
-  private table = this.supabase.client.from('tasks');
-
   private tasksCache: Task[] | null = null;
 
   /**
@@ -24,8 +21,7 @@ export class TaskService {
       }
       return this.tasksCache;
     }
-    const { data, error } = await this.table.select('*');
-    if (error) throw error;
+    const data = await api<Task[]>('tasks/');
     this.tasksCache = this.sortTasks(data as Task[]);
     return this.tasksCache;
   }
@@ -36,16 +32,18 @@ export class TaskService {
       const cached = this.tasksCache.find((t) => t.id === id);
       if (cached) return cached;
     }
-    const { data, error } = await this.table.select('*').eq('id', id).single();
-    if (error) throw error;
+    const data = await api<Task>('tasks/' + id + '/');
     return data as Task;
   }
 
   /** Creates a task, defaulting its status/position, and keeps the in-memory cache in sync. */
-  async addTask(task: NewTask, assignedContactIds: string[] = []): Promise<Task> {
+  async addTask(
+    task: NewTask,
+    assignedContactIds: string[] = [],
+    subtask_titles: string[] = [],
+  ): Promise<Task> {
     const payload = this.buildNewTaskPayload(task, assignedContactIds);
-    const { data, error } = await this.table.insert(payload).select().single();
-    if (error) throw error;
+    const data = await api<Task>('tasks/', 'POST', { ...payload, subtask_titles });
 
     const newTask = data as Task;
     this.cacheNewTask(newTask);
@@ -59,7 +57,7 @@ export class TaskService {
       ...task,
       status,
       position: task.position ?? this.getNextPosition(status),
-      contact_ids: assignedContactIds.length ? assignedContactIds : null,
+      contact_ids: assignedContactIds,
     };
   }
 
@@ -73,7 +71,7 @@ export class TaskService {
 
   /** Persists the order and column of tasks after a drag-and-drop reorder on the board. */
   async updateTaskPositions(
-    updates: { id: string; status: TaskStatus; position: number }[],
+    updates: { id: string; version: number; status: TaskStatus; position: number }[],
   ): Promise<void> {
     await this.persistTaskPositions(updates);
     this.updateCachedPositions(updates);
@@ -81,23 +79,20 @@ export class TaskService {
 
   /** Writes the new status/position for each task to the database. */
   private async persistTaskPositions(
-    updates: { id: string; status: TaskStatus; position: number }[],
+    updates: { id: string; version: number; status: TaskStatus; position: number }[],
   ): Promise<void> {
-    await Promise.all(
-      updates.map(({ id, status, position }) =>
-        this.table.update({ status, position }).eq('id', id),
-      ),
-    );
+    await api('tasks/positions/', 'POST', updates);
   }
 
   /** Applies the new status/position to the in-memory task cache, if present. */
   private updateCachedPositions(
-    updates: { id: string; status: TaskStatus; position: number }[],
+    updates: { id: string; version: number; status: TaskStatus; position: number }[],
   ): void {
     if (!this.tasksCache) return;
     for (const update of updates) {
       const cached = this.tasksCache.find((t) => t.id === update.id);
       if (cached) {
+        cached.version = update.version + 1;
         cached.status = update.status;
         cached.position = update.position;
       }
@@ -113,10 +108,9 @@ export class TaskService {
   }
 
   /** Updates a task and keeps the in-memory cache in sync. */
-  async updateTask(id: string, changes: Partial<NewTask>): Promise<Task> {
-    const { data, error } = await this.table.update(changes).eq('id', id).select().single();
-    if (error) throw error;
-    
+  async updateTask(id: string, version: number, changes: Partial<NewTask>): Promise<Task> {
+    const data = await api<Task>('tasks/' + id + '/', 'PATCH', { ...changes, version });
+
     const updatedTask = data as Task;
     if (this.tasksCache) {
       const idx = this.tasksCache.findIndex((t) => t.id === id);
@@ -129,9 +123,8 @@ export class TaskService {
   }
 
   /** Deletes a task and keeps the in-memory cache in sync. */
-  async deleteTask(id: string): Promise<void> {
-    const { error } = await this.table.delete().eq('id', id);
-    if (error) throw error;
+  async deleteTask(id: string, version: number): Promise<void> {
+    await api('tasks/' + id + '/?version=' + version, 'DELETE');
 
     if (this.tasksCache) {
       this.tasksCache = this.tasksCache.filter((t) => t.id !== id);
@@ -163,8 +156,7 @@ export class TaskService {
    */
   private async revalidateTasks(onRevalidate: (tasks: Task[]) => void): Promise<void> {
     try {
-      const { data, error } = await this.table.select('*');
-      if (error) throw error;
+      const data = await api<Task[]>('tasks/');
       const freshTasks = this.sortTasks(data as Task[]);
 
       const hasChanged = JSON.stringify(this.tasksCache) !== JSON.stringify(freshTasks);
@@ -182,26 +174,7 @@ export class TaskService {
     const task = await this.getTask(taskId);
     if (!task || !task.contact_ids || !task.contact_ids.length) return [];
 
-    const { data, error } = await this.supabase.client
-      .from('contacts')
-      .select('*')
-      .in('id', task.contact_ids);
-    if (error) throw error;
-    return data as Contact[];
-  }
-
-  /** Replaces the set of contacts assigned to a task and keeps the in-memory cache in sync. */
-  async setAssignedContacts(taskId: string, contactIds: string[]): Promise<void> {
-    const { error } = await this.table
-      .update({ contact_ids: contactIds.length ? contactIds : null })
-      .eq('id', taskId);
-    if (error) throw error;
-
-    if (this.tasksCache) {
-      const idx = this.tasksCache.findIndex((t) => t.id === taskId);
-      if (idx > -1) {
-        this.tasksCache[idx].contact_ids = contactIds.length ? contactIds : null;
-      }
-    }
+    const contacts = await api<Contact[]>('contacts/');
+    return contacts.filter((contact) => task.contact_ids?.includes(contact.id));
   }
 }

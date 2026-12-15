@@ -1,4 +1,6 @@
+import { readOnly } from '../core/services/workspace';
 import {
+  signal,
   ChangeDetectorRef,
   Component,
   EventEmitter,
@@ -7,8 +9,9 @@ import {
   Output,
   inject,
 } from '@angular/core';
+import { CdkTrapFocus } from '@angular/cdk/a11y';
 import { FormsModule } from '@angular/forms';
-import { Task, Priority } from '../core/models/task.model';
+import { Task, Priority, TaskStatus } from '../core/models/task.model';
 import { Subtask } from '../core/models/subtask.model';
 import { Contact } from '../core/models/contact.model';
 import { TaskService } from '../core/services/task.service';
@@ -24,11 +27,19 @@ import { getCategoryDisplayLabel, getPriorityDisplayLabel } from '../core/utils/
 /** Task detail dialog: view mode plus an in-place edit mode for the same task. */
 @Component({
   selector: 'app-edit-task',
-  imports: [FormsModule, Avatar, SubtaskList, PrioritySelector, ContactAssignDropdown],
+  imports: [
+    CdkTrapFocus,
+    FormsModule,
+    Avatar,
+    SubtaskList,
+    PrioritySelector,
+    ContactAssignDropdown,
+  ],
   templateUrl: './edit-task.html',
   styleUrl: './edit-task.scss',
 })
 export class EditTask implements OnInit {
+  readonly readOnly = readOnly;
   private taskService = inject(TaskService);
   private subtaskService = inject(SubtaskService);
   private contactService = inject(ContactService);
@@ -39,12 +50,48 @@ export class EditTask implements OnInit {
   @Output() close = new EventEmitter<void>();
   @Output() changed = new EventEmitter<void>();
 
+  error = signal('');
+  private failed(error: unknown) {
+    const status = (error as { status?: number }).status;
+    this.error.set(
+      status === 409
+        ? 'This task changed. Copy any unsaved edits, then close and reopen it.'
+        : status === 404
+          ? 'This item no longer exists. Close and refresh the board.'
+          : status === 403
+            ? 'Your permissions may have changed. Copy unsaved edits and refresh the board.'
+            : 'Could not complete the request. Check your connection and try again.',
+    );
+    if ([403, 404, 409].includes(status ?? 0)) {
+      this.taskService.clearCache();
+      this.changed.emit();
+    }
+  }
   task: Task | null = null;
   subtasks: Subtask[] = [];
   assignedContacts: Contact[] = [];
   allContacts: Contact[] = [];
 
   isEditMode = false;
+  status: TaskStatus = 'todo';
+  moving = signal(false);
+
+  async move() {
+    if (!this.task || this.moving() || this.status === this.task.status) return;
+    this.moving.set(true);
+    this.error.set('');
+    try {
+      this.task = await this.taskService.updateTask(this.task.id, this.task.version, {
+        status: this.status,
+      });
+      this.changed.emit();
+      this.close.emit();
+    } catch (error) {
+      this.failed(error);
+    } finally {
+      this.moving.set(false);
+    }
+  }
 
   editTitle = '';
   editDescription = '';
@@ -58,16 +105,18 @@ export class EditTask implements OnInit {
   }
 
   /**
-   * Loads the current task data with subtasks and assigned contacts from Supabase.
+   * Loads the current task data with subtasks and assigned contacts from the Join API.
    */
   async loadTask() {
+    this.error.set('');
     try {
       this.task = await this.taskService.getTask(this.taskId);
+      this.status = this.task.status;
       this.subtasks = await this.subtaskService.getSubtasks(this.taskId);
       this.assignedContacts = await this.taskService.getAssignedContacts(this.task.id);
       this.changeDetectorRef.detectChanges();
     } catch (e) {
-      console.error('Error loading task:', e);
+      this.failed(e);
     }
   }
 
@@ -105,16 +154,17 @@ export class EditTask implements OnInit {
   }
 
   /**
-   * Toggles the done state of a subtask and saves it to Supabase.
+   * Toggles the done state of a subtask and saves it to the Join API.
    */
   async toggleSubtask(subtask: Subtask) {
+    this.error.set('');
     try {
       const updated = await this.subtaskService.updateSubtask(subtask.id, { done: !subtask.done });
       this.subtasks = this.subtasks.map((s) => (s.id === updated.id ? updated : s));
       this.changed.emit();
       this.changeDetectorRef.detectChanges();
     } catch (e) {
-      console.error('Error updating subtask:', e);
+      this.failed(e);
     }
   }
 
@@ -123,15 +173,18 @@ export class EditTask implements OnInit {
    */
   async deleteTask() {
     if (!this.task) return;
+    this.error.set('');
     try {
-      for (const subtask of this.subtasks) {
-        await this.subtaskService.deleteSubtask(subtask.id);
+      try {
+        await this.taskService.deleteTask(this.task.id, this.task.version);
+      } catch (error) {
+        if ((error as { status?: number }).status !== 404) throw error;
+        this.taskService.clearCache();
       }
-      await this.taskService.deleteTask(this.task.id);
       this.changed.emit();
       this.close.emit();
     } catch (e) {
-      console.error('Error deleting task:', e);
+      this.failed(e);
     }
   }
 
@@ -152,11 +205,12 @@ export class EditTask implements OnInit {
 
   /** Fetches all contacts, needed to populate the assign-contacts dropdown in edit mode. */
   private async loadAllContacts() {
+    this.error.set('');
     try {
       this.allContacts = await this.contactService.getContacts();
       this.changeDetectorRef.detectChanges();
     } catch (e) {
-      console.error('Error loading contacts:', e);
+      this.failed(e);
     }
   }
 
@@ -166,55 +220,59 @@ export class EditTask implements OnInit {
   }
 
   /**
-   * Adds a new subtask for this task in Supabase.
+   * Adds a new subtask for this task in the Join API.
    */
   async onAddSubtask(title: string) {
     if (!this.task) return;
+    this.error.set('');
     try {
       const subtask = await this.subtaskService.addSubtask({ task_id: this.task.id, title });
       this.subtasks = [...this.subtasks, subtask];
       this.changed.emit();
       this.changeDetectorRef.detectChanges();
     } catch (e) {
-      console.error('Error adding subtask:', e);
+      this.failed(e);
     }
   }
 
   /**
-   * Saves the edited title of a subtask to Supabase.
+   * Saves the edited title of a subtask to the Join API.
    */
   async onUpdateSubtask(event: { id: string; title: string }) {
+    this.error.set('');
     try {
       const updated = await this.subtaskService.updateSubtask(event.id, { title: event.title });
       this.subtasks = this.subtasks.map((s) => (s.id === updated.id ? updated : s));
       this.changed.emit();
       this.changeDetectorRef.detectChanges();
     } catch (e) {
-      console.error('Error updating subtask:', e);
+      this.failed(e);
     }
   }
 
   /**
-   * Removes a subtask permanently from Supabase.
+   * Removes a subtask permanently from the Join API.
    */
   async onRemoveSubtask(id: string) {
+    this.error.set('');
     try {
       await this.subtaskService.deleteSubtask(id);
       this.subtasks = this.subtasks.filter((s) => s.id !== id);
       this.changed.emit();
       this.changeDetectorRef.detectChanges();
     } catch (e) {
-      console.error('Error deleting subtask:', e);
+      this.failed(e);
     }
   }
 
   /**
-   * Saves the edited task values back to Supabase and returns to the view mode.
+   * Saves the edited task values back to the Join API and returns to the view mode.
    */
   async saveTask() {
     if (!this.task || !this.editTitle.trim()) return;
+    this.error.set('');
     try {
-      this.task = await this.taskService.updateTask(this.task.id, {
+      this.task = await this.taskService.updateTask(this.task.id, this.task.version, {
         title: this.editTitle.trim(),
         description: this.editDescription.trim() || null,
         due_date: this.editDueDate || null,
@@ -226,7 +284,7 @@ export class EditTask implements OnInit {
       this.changed.emit();
       this.changeDetectorRef.detectChanges();
     } catch (e) {
-      console.error('Error saving task:', e);
+      this.failed(e);
     }
   }
 }

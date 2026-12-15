@@ -1,0 +1,114 @@
+<section>
+  @if (mode === 'profile') {
+    <a routerLink="/summary">Back to summary</a>
+    <h1>My profile</h1>
+    @if (!removing()) {
+      <form (ngSubmit)="submit('profile')">
+        <label
+          >Display name<input
+            name="name"
+            [(ngModel)]="name"
+            maxlength="150"
+            required
+            autocomplete="name"
+        /></label>
+        <button [disabled]="busy() || !name.trim()">Save name</button>
+      </form>
+      <hr />
+      <button class="danger" [disabled]="busy()" (click)="removing.set(true); message.set('')">
+        Delete account
+      </button>
+    } @else {
+      <h2>Delete account?</h2>
+      <p>
+        This deletes your account and all private boards and projects, including archived items. You
+        leave shared teams and the longest-standing remaining admin or member takes over teams you
+        own. Viewers never take over automatically. The old shared archive is separate.
+      </p>
+      <form (ngSubmit)="submit('delete')">
+        <label
+          >Current password<input
+            type="password"
+            name="password"
+            [(ngModel)]="password"
+            autocomplete="current-password"
+            required
+        /></label>
+        <label
+          >Type DELETE to confirm<input
+            name="confirmation"
+            [(ngModel)]="confirmation"
+            required
+            autocomplete="off"
+        /></label>
+        <button class="danger" [disabled]="busy() || !password || confirmation !== 'DELETE'">
+          Permanently delete account
+        </button>
+        <button
+          type="button"
+          [disabled]="busy()"
+          (click)="removing.set(false); password = ''; confirmation = ''; message.set('')"
+        >
+          Cancel
+        </button>
+      </form>
+    }
+  }
+  @if (mode !== 'profile') {
+    <a routerLink="/login">Back to login</a>
+    <h1>
+      {{
+        mode === 'forgot'
+          ? 'Forgot password?'
+          : mode === 'verify'
+            ? 'Confirm email'
+            : 'Reset password'
+      }}
+    </h1>
+    @if (!completed()) {
+      @if (mode === 'forgot') {
+        <form #forgot="ngForm" (ngSubmit)="submit('forgot')">
+          <label
+            >Email<input
+              type="email"
+              name="email"
+              autocomplete="email"
+              [(ngModel)]="email"
+              maxlength="150"
+              required
+              email
+          /></label>
+          <button [disabled]="busy() || forgot.invalid">Send reset link</button>
+        </form>
+      } @else {
+        <form (ngSubmit)="submit(mode!)">
+          <label
+            >New password (at least 10 characters)<input
+              type="password"
+              name="password"
+              autocomplete="new-password"
+              maxlength="256"
+              [(ngModel)]="password"
+              required
+          /></label>
+          <label
+            >Confirm password<input
+              type="password"
+              name="confirmation"
+              autocomplete="new-password"
+              [(ngModel)]="confirmation"
+              required
+          /></label>
+          @if (confirmation && confirmation !== password) {
+            <span>Passwords do not match.</span>
+          }
+          <button [disabled]="busy() || password.trim().length < 10 || password !== confirmation">
+            {{ mode === 'verify' ? 'Activate account' : 'Save password' }}
+          </button>
+          <a [routerLink]="mode === 'verify' ? '/signup' : '/forgot'">Request another link</a>
+        </form>
+      }
+    }
+  }
+  <p role="status">{{ message() }}</p>
+</section>

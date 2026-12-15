@@ -1,3 +1,4 @@
+import { readOnly } from '../core/services/workspace';
 import {
   CdkDrag,
   CdkDragDrop,
@@ -8,6 +9,7 @@ import {
 import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
+import { ToastService } from '../core/services/toast.service';
 import { TaskService } from '../core/services/task.service';
 import { Task, TaskStatus } from '../core/models/task.model';
 import { Task as TaskCard } from '../task/task';
@@ -22,7 +24,10 @@ import { EditTask } from '../edit-task/edit-task';
   styleUrl: './board.scss',
 })
 export class Board implements OnInit {
+  readonly readOnly = readOnly;
   private taskService = inject(TaskService);
+  private toast = inject(ToastService);
+  savingOrder = false;
   private router = inject(Router);
   private changeDetectorRef = inject(ChangeDetectorRef);
 
@@ -51,7 +56,7 @@ export class Board implements OnInit {
       this.groupTasksByStatus(tasks);
       this.changeDetectorRef.detectChanges();
     } catch (e) {
-      console.error('Error loading tasks:', e);
+      this.toast.showError('Could not load tasks. Please reload the board.');
     }
   }
 
@@ -64,12 +69,33 @@ export class Board implements OnInit {
   }
 
   /** Handles a task being dropped on a column: updates local arrays, then persists the new order. */
-  onTaskDropped(event: CdkDragDrop<Task[]>, newStatus: TaskStatus) {
-    if (this.isNoOpReorder(event)) return;
+  async onTaskDropped(event: CdkDragDrop<Task[]>, newStatus: TaskStatus) {
+    if (this.savingOrder || this.isNoOpReorder(event)) return;
+    const previous = [
+      ...this.todoTasks,
+      ...this.inProgressTasks,
+      ...this.awaitFeedbackTasks,
+      ...this.doneTasks,
+    ].map((task) => ({ ...task }));
+    this.savingOrder = true;
 
     this.applyDropToArrays(event, newStatus);
     const updates = this.buildPositionUpdates(event, newStatus);
-    this.persistTaskOrder(updates);
+    try {
+      await this.taskService.updateTaskPositions(updates);
+    } catch (error) {
+      this.taskService.clearCache();
+      this.groupTasksByStatus(previous);
+      this.toast.showError(
+        (error as { status?: number }).status === 409
+          ? 'The board changed. Reloading the latest order.'
+          : 'Could not confirm the new task order.',
+      );
+      await this.loadTasks();
+    } finally {
+      this.savingOrder = false;
+      this.changeDetectorRef.markForCheck();
+    }
   }
 
   /** Whether the drop is a same-column drag that didn't actually change position. */
@@ -98,6 +124,7 @@ export class Board implements OnInit {
   private buildPositionUpdates(event: CdkDragDrop<Task[]>, newStatus: TaskStatus) {
     const updates = event.container.data.map((task, index) => ({
       id: task.id,
+      version: task.version,
       status: newStatus,
       position: index,
     }));
@@ -112,14 +139,12 @@ export class Board implements OnInit {
   /** Builds position updates for tasks left behind in the source column after a transfer. */
   private buildSourceColumnUpdates(tasks: Task[]) {
     const prevStatus = tasks[0].status;
-    return tasks.map((task, index) => ({ id: task.id, status: prevStatus, position: index }));
-  }
-
-  /** Persists the new task order to the backend, logging (without throwing) on failure. */
-  private persistTaskOrder(updates: { id: string; status: TaskStatus; position: number }[]) {
-    this.taskService
-      .updateTaskPositions(updates)
-      .catch((e) => console.error('Error updating task order:', e));
+    return tasks.map((task, index) => ({
+      id: task.id,
+      version: task.version,
+      status: prevStatus,
+      position: index,
+    }));
   }
 
   /** Marks that a drag is in progress, so the following click doesn't reopen the task dialog. */

@@ -128,7 +128,11 @@
 }
 
 .signup-input {
-  @include forms.text-field($font-size: 20px, $padding: 0 48px 0 20px, $focus-color: var(--color-divider));
+  @include forms.text-field(
+    $font-size: 20px,
+    $padding: 0 48px 0 20px,
+    $focus-color: var(--color-divider)
+  );
   @include forms.input-error-border;
   height: 100%;
   font-family: inherit;
@@ -190,13 +194,13 @@
     align-items: center;
     justify-content: center;
     cursor: pointer;
-    
+
     img {
       width: 16px;
       height: 16px;
       display: block;
     }
-    
+
     &:hover img {
       filter: brightness(0.95);
     }

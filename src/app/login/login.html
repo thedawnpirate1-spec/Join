@@ -99,13 +99,25 @@
         }
       </div>
 
+      <a routerLink="/forgot">Forgot password?</a>
       <div class="button-row">
         <button type="submit" class="login-btn" [disabled]="isLoading()">
           {{ isLoading() ? 'Logging in...' : 'Log in' }}
         </button>
 
-        <button type="button" class="guest-btn" (click)="onGuestLogin()">Guest Log in</button>
+        <button
+          type="button"
+          class="guest-btn"
+          aria-describedby="guest-notice"
+          (click)="onGuestLogin()"
+        >
+          Guest Log in
+        </button>
       </div>
+      <p class="guest-notice" id="guest-notice">
+        Guests share one public board. After 24 hours, the next guest login resets it. Use sample
+        data only.
+      </p>
     </form>
   </section>
 

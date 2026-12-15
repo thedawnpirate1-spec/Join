@@ -168,3 +168,37 @@
     top: 80px;
   }
 }
+
+.workspace {
+  color: #2a3647;
+  text-decoration: none;
+  display: grid;
+  max-width: min(28vw, 250px);
+  padding: 6px 12px;
+  border-radius: 12px;
+  background: #eef5fb;
+  span {
+    font-size: 12px;
+    color: #245e80;
+  }
+  span,
+  strong {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  strong {
+    font-size: 15px;
+  }
+  &:hover {
+    background: #dceffc;
+  }
+}
+@media (max-width: 1050px) {
+  .header-title {
+    display: none;
+  }
+  .workspace {
+    max-width: 45vw;
+  }
+}

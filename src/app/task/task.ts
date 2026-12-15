@@ -1,4 +1,13 @@
-import { ChangeDetectorRef, Component, Input, OnChanges, OnInit, OnDestroy, inject } from '@angular/core';
+import { ToastService } from '../core/services/toast.service';
+import {
+  ChangeDetectorRef,
+  Component,
+  Input,
+  OnChanges,
+  OnInit,
+  OnDestroy,
+  inject,
+} from '@angular/core';
 import { Subscription } from 'rxjs';
 import { Task as TaskModel } from '../core/models/task.model';
 import { Subtask } from '../core/models/subtask.model';
@@ -15,6 +24,7 @@ import { Avatar } from '../shared/avatar/avatar';
   styleUrl: './task.scss',
 })
 export class Task implements OnChanges, OnInit, OnDestroy {
+  private feedback = inject(ToastService);
   private subtaskService = inject(SubtaskService);
   private taskService = inject(TaskService);
   private changeDetectorRef = inject(ChangeDetectorRef);
@@ -51,7 +61,7 @@ export class Task implements OnChanges, OnInit, OnDestroy {
       this.subtasks = await this.subtaskService.getSubtasks(this.task.id);
       this.changeDetectorRef.detectChanges();
     } catch (e) {
-      console.error('Error loading subtasks:', e);
+      this.feedback.showError('Could not load subtasks. Please try again.');
     }
   }
 
@@ -62,7 +72,7 @@ export class Task implements OnChanges, OnInit, OnDestroy {
       this.assignedContacts = await this.taskService.getAssignedContacts(this.task.id);
       this.changeDetectorRef.detectChanges();
     } catch (e) {
-      console.error('Error loading assigned contacts:', e);
+      this.feedback.showError('Could not load assigned contacts. Please try again.');
     }
   }
 
