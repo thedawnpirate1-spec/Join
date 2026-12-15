@@ -81,10 +81,14 @@ export class Board implements OnInit {
     const updates = this.buildPositionUpdates(event, newStatus);
     try {
       await this.taskService.updateTaskPositions(updates);
-    } catch {
+    } catch (error) {
       this.taskService.clearCache();
       this.groupTasksByStatus(previous);
-      this.toast.showError('Could not confirm the new task order.');
+      this.toast.showError(
+        (error as { status?: number }).status === 409
+          ? 'The board changed. Reloading the latest order.'
+          : 'Could not confirm the new task order.',
+      );
       await this.loadTasks();
     } finally {
       this.savingOrder = false;
@@ -118,6 +122,7 @@ export class Board implements OnInit {
   private buildPositionUpdates(event: CdkDragDrop<Task[]>, newStatus: TaskStatus) {
     const updates = event.container.data.map((task, index) => ({
       id: task.id,
+      version: task.version,
       status: newStatus,
       position: index,
     }));
@@ -132,7 +137,12 @@ export class Board implements OnInit {
   /** Builds position updates for tasks left behind in the source column after a transfer. */
   private buildSourceColumnUpdates(tasks: Task[]) {
     const prevStatus = tasks[0].status;
-    return tasks.map((task, index) => ({ id: task.id, status: prevStatus, position: index }));
+    return tasks.map((task, index) => ({
+      id: task.id,
+      version: task.version,
+      status: prevStatus,
+      position: index,
+    }));
   }
 
   /** Marks that a drag is in progress, so the following click doesn't reopen the task dialog. */

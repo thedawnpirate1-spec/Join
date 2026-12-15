@@ -1,7 +1,7 @@
 from django.db import transaction
 from rest_framework import serializers, viewsets
 from rest_framework.decorators import action
-from rest_framework.exceptions import PermissionDenied
+from rest_framework.exceptions import APIException, PermissionDenied
 from rest_framework.response import Response
 
 from .models import Contact, Task, Subtask
@@ -67,7 +67,13 @@ class Contacts(BoardView):
     serializer_class = ContactSerializer
 
 
+class Conflict(APIException):
+    status_code = 409
+    default_detail = "Task changed. Refresh before trying again."
+
+
 class Position(serializers.Serializer):
+    version = serializers.IntegerField(min_value=1)
     id = serializers.UUIDField()
     status = serializers.ChoiceField(choices=Task._meta.get_field("status").choices)
     position = serializers.IntegerField(min_value=0, max_value=2147483647)
@@ -76,13 +82,29 @@ class Position(serializers.Serializer):
 class Tasks(BoardView):
     serializer_class = TaskSerializer
 
+    def perform_update(self, serializer):
+        task = serializer.instance
+        if self.request.data.get("version") != task.version:
+            raise Conflict()
+        serializer.save(version=task.version + 1)
+
+    def perform_destroy(self, instance):
+        if self.request.query_params.get("version") != str(instance.version):
+            raise Conflict()
+        instance.delete()
+
     @action(detail=False, methods=["post"])
     @transaction.atomic
     def positions(self, request):
         changes = Position(data=request.data, many=True)
         changes.is_valid(raise_exception=True)
         for row in changes.validated_data:
-            if not self.get_queryset().filter(pk=row["id"]).update(status=row["status"], position=row["position"]):
+            task = self.get_queryset().filter(pk=row["id"])
+            if not task.filter(version=row["version"]).update(
+                status=row["status"], position=row["position"], version=row["version"] + 1
+            ):
+                if task.exists():
+                    raise Conflict()
                 raise serializers.ValidationError("Unknown task")
         return Response(status=204)
 

@@ -147,8 +147,36 @@ class Teams(TestCase):
             url = f"/api/join/{resource}/"
             self.assertEqual(len(self.client.get(url, **self.headers).json()), 1)
             self.assertEqual(self.client.get(url).json(), [])
-        result = self.client.patch(self.tasks + task + "/", {"title": "Revised"},
+        result = self.client.patch(self.tasks + task + "/", {"title": "Revised", "version": 1},
                                    content_type="application/json", **self.headers)
         self.assertEqual(result.status_code, 200)
         self.client.force_login(self.owner)
         self.assertEqual(self.client.get(self.tasks, **self.headers).json()[0]["title"], "Revised")
+
+    def test_conflicting_edits_and_reorder(self):
+        def create(title):
+            return self.client.post(self.tasks, {"title": title, "priority": "low"},
+                                    content_type="application/json", **self.headers).json()
+        a, b = create("First"), create("Second")
+        token = self.invite()
+        self.client.force_login(self.other)
+        self.post("accept/", token=token)
+        detail = self.tasks + a["id"] + "/"
+        initial = a["version"]
+        update = self.client.patch(detail, {"version": initial, "status": "done"},
+                                   content_type="application/json", **self.headers)
+        self.assertEqual(update.status_code, 200)
+        self.client.force_login(self.owner)
+        with self.subTest("edit"):
+            stale = self.client.patch(detail, {"version": initial, "title": "Stale"},
+                                      content_type="application/json", **self.headers)
+            self.assertEqual(stale.status_code, 409)
+        with self.subTest("move"):
+            rows = [{"id": t["id"], "version": initial, "status": "todo", "position": i}
+                    for i, t in enumerate([b, a], start=1)]
+            move = self.client.post(self.tasks + "positions/", rows, content_type="application/json", **self.headers)
+            self.assertEqual(move.status_code, 409)
+            self.assertEqual(Task.objects.get(pk=b["id"]).position, 0)
+        self.assertEqual(self.client.delete(detail + f"?version={initial}", **self.headers).status_code, 409)
+        task = Task.objects.get(pk=a["id"])
+        self.assertEqual((task.status, task.title), ("done", "First"))

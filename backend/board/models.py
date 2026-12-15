@@ -25,6 +25,7 @@ class Contact(BoardRow):
 
 
 class Task(BoardRow):
+    version = models.PositiveBigIntegerField(default=1, editable=False)
     title = models.CharField(max_length=255)
     description = models.TextField(blank=True, null=True)
     due_date = models.DateField(null=True, blank=True)

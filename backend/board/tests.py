@@ -31,14 +31,15 @@ class JoinFlow(TestCase):
         task = self.send("tasks/", {"title": "Plan", "priority": "low", "contact_ids": [contact["id"]]}, status=201)
         sub = self.send("subtasks/", {"task_id": task["id"], "title": "Review"}, status=201)
         self.send("subtasks/" + sub["id"] + "/", {"done": True}, "patch")
-        change = {"id": task["id"], "status": "done", "position": 3}
+        change = {"id": task["id"], "version": task["version"], "status": "done", "position": 3}
         self.send("tasks/positions/", [change], status=204)
+        change["version"] += 1
         self.send("tasks/positions/", [{**change, "status": "todo"}, {**change, "id": "00000000-0000-0000-0000-000000000000"}], status=400)
         detail = "tasks/" + task["id"] + "/"
         self.assertEqual(self.client.get(self.root + detail).json()["status"], "done")
         removed = self.send("subtasks/", {"task_id": task["id"], "title": "Already gone"}, status=201)
         self.send("subtasks/" + removed["id"] + "/", method="delete", status=204)
-        self.send(detail, method="delete", status=204)
+        self.send(detail + "?version=" + str(change["version"]), method="delete", status=204)
         self.assertEqual(self.client.get(self.root + "subtasks/" + sub["id"] + "/").status_code, 404)
 
     def test_registered_board_separate_from_guests(self):

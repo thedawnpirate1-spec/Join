@@ -145,7 +145,7 @@ export class EditTask implements OnInit {
     if (!this.task) return;
     this.error.set('');
     try {
-      await this.taskService.deleteTask(this.task.id);
+      await this.taskService.deleteTask(this.task.id, this.task.version);
       this.changed.emit();
       this.close.emit();
     } catch (e) {
@@ -237,7 +237,7 @@ export class EditTask implements OnInit {
     if (!this.task || !this.editTitle.trim()) return;
     this.error.set('');
     try {
-      this.task = await this.taskService.updateTask(this.task.id, {
+      this.task = await this.taskService.updateTask(this.task.id, this.task.version, {
         title: this.editTitle.trim(),
         description: this.editDescription.trim() || null,
         due_date: this.editDueDate || null,

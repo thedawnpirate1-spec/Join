@@ -36,7 +36,7 @@ class PrivateBoards(TestCase):
             response = self.client.post(self.root + resource + "/", data, content_type="application/json")
             self.assertEqual(response.status_code, 400)
         own = self.create("tasks", title="Other", priority="low", workspace="members")
-        moves = [{"id": key, "status": "done", "position": 1} for key in (own, self.task)]
+        moves = [{"id": key, "version": 1, "status": "done", "position": 1} for key in (own, self.task)]
         response = self.client.post(self.root + "tasks/positions/", moves, content_type="application/json")
         self.assertEqual(response.status_code, 400)
         self.assertEqual(Task.objects.get(pk=own).status, "todo")

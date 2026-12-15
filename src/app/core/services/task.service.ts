@@ -67,7 +67,7 @@ export class TaskService {
 
   /** Persists the order and column of tasks after a drag-and-drop reorder on the board. */
   async updateTaskPositions(
-    updates: { id: string; status: TaskStatus; position: number }[],
+    updates: { id: string; version: number; status: TaskStatus; position: number }[],
   ): Promise<void> {
     await this.persistTaskPositions(updates);
     this.updateCachedPositions(updates);
@@ -75,19 +75,20 @@ export class TaskService {
 
   /** Writes the new status/position for each task to the database. */
   private async persistTaskPositions(
-    updates: { id: string; status: TaskStatus; position: number }[],
+    updates: { id: string; version: number; status: TaskStatus; position: number }[],
   ): Promise<void> {
     await api('tasks/positions/', 'POST', updates);
   }
 
   /** Applies the new status/position to the in-memory task cache, if present. */
   private updateCachedPositions(
-    updates: { id: string; status: TaskStatus; position: number }[],
+    updates: { id: string; version: number; status: TaskStatus; position: number }[],
   ): void {
     if (!this.tasksCache) return;
     for (const update of updates) {
       const cached = this.tasksCache.find((t) => t.id === update.id);
       if (cached) {
+        cached.version = update.version + 1;
         cached.status = update.status;
         cached.position = update.position;
       }
@@ -103,8 +104,8 @@ export class TaskService {
   }
 
   /** Updates a task and keeps the in-memory cache in sync. */
-  async updateTask(id: string, changes: Partial<NewTask>): Promise<Task> {
-    const data = await api<Task>('tasks/' + id + '/', 'PATCH', changes);
+  async updateTask(id: string, version: number, changes: Partial<NewTask>): Promise<Task> {
+    const data = await api<Task>('tasks/' + id + '/', 'PATCH', { ...changes, version });
 
     const updatedTask = data as Task;
     if (this.tasksCache) {
@@ -118,8 +119,8 @@ export class TaskService {
   }
 
   /** Deletes a task and keeps the in-memory cache in sync. */
-  async deleteTask(id: string): Promise<void> {
-    await api('tasks/' + id + '/', 'DELETE');
+  async deleteTask(id: string, version: number): Promise<void> {
+    await api('tasks/' + id + '/?version=' + version, 'DELETE');
 
     if (this.tasksCache) {
       this.tasksCache = this.tasksCache.filter((t) => t.id !== id);
@@ -171,17 +172,5 @@ export class TaskService {
 
     const contacts = await api<Contact[]>('contacts/');
     return contacts.filter((contact) => task.contact_ids?.includes(contact.id));
-  }
-
-  /** Replaces the set of contacts assigned to a task and keeps the in-memory cache in sync. */
-  async setAssignedContacts(taskId: string, contactIds: string[]): Promise<void> {
-    await api('tasks/' + taskId + '/', 'PATCH', { contact_ids: contactIds });
-
-    if (this.tasksCache) {
-      const idx = this.tasksCache.findIndex((t) => t.id === taskId);
-      if (idx > -1) {
-        this.tasksCache[idx].contact_ids = contactIds.length ? contactIds : null;
-      }
-    }
   }
 }
