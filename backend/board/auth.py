@@ -12,7 +12,7 @@ from rest_framework.views import APIView
 
 from .links import redeem, request_link, signup
 from .demo import refresh_guest_board
-from .models import Contact, Invitation, Task, Team
+from .models import Project, Contact, Invitation, Task, Team
 from .teams import leave_shared, successor_for
 from .workspaces import current_workspace, personal_key
 
@@ -107,6 +107,7 @@ def manage_account(request, operation):
         leave_shared(team, user)
     Invitation.objects.filter(email=user.email.lower()).delete()
     workspace = personal_key(user)
+    Project.objects.filter(workspace=workspace).delete()
     Task.objects.filter(workspace=workspace).delete()
     Contact.objects.filter(workspace=workspace).delete()
     user.delete()

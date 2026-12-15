@@ -12,7 +12,7 @@ def personal_key(user):
     return f"user:{user.pk}"
 
 
-def current_workspace(request):
+def current_workspace(request, *, manage=False):
     selected = request.headers.get("X-Join-Team")
     if selected is not None:
         if not request.user.is_authenticated:
@@ -23,6 +23,8 @@ def current_workspace(request):
             return None
         membership = Membership.objects.select_related("team").filter(team_id=team_id, user=request.user).first()
         if not membership or (request.method not in SAFE_METHODS and membership.role == "viewer"):
+            return None
+        if manage and request.method not in SAFE_METHODS and membership.role not in ("owner", "admin"):
             return None
         return membership.team.workspace
     if request.user.is_authenticated:

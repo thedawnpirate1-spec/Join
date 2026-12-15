@@ -86,3 +86,21 @@ class Invitation(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["team", "email"], name="one_pending_invite")]
+
+
+class NamedItem(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    name = models.CharField(max_length=80)
+    archived = models.BooleanField(default=False)
+
+    class Meta:
+        abstract = True
+        ordering = ["name", "id"]
+
+
+class Project(NamedItem):
+    workspace = models.CharField(max_length=64, db_index=True)
+
+
+class Board(NamedItem):
+    project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name="boards")
