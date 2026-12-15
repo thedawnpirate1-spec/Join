@@ -202,3 +202,22 @@ class Teams(TestCase):
         self.assertEqual(self.client.delete(detail + f"?version={initial}", **self.headers).status_code, 409)
         task = Task.objects.get(pk=a["id"])
         self.assertEqual((task.status, task.title), ("done", "First"))
+
+    def test_viewer_reads_but_cannot_write_any_board_resource(self):
+        from .models import Membership
+        row = Membership.objects.create(team_id=self.team, user=self.other, role="viewer")
+        self.client.force_login(self.other)
+        for resource in ("tasks", "contacts", "subtasks"):
+            base = f"/api/join/{resource}/"
+            self.assertEqual(self.client.get(base, **self.headers).status_code, 200)
+            for method in ("post", "put", "patch", "delete"):
+                with self.subTest(resource=resource, method=method):
+                    url = base if method == "post" else base + "1/"
+                    self.assertEqual(getattr(self.client, method)(url, **self.headers).status_code, 403)
+        self.assertEqual(self.client.post(self.tasks + "positions/", **self.headers).status_code, 403)
+        data = {"title": "Plan", "priority": "low"}
+        self.assertEqual(self.client.post(self.tasks, data, content_type="application/json").status_code, 201)
+        row.role = "member"
+        row.save()
+        self.assertEqual(self.client.post(self.tasks, data, content_type="application/json",
+                                          **self.headers).status_code, 201)

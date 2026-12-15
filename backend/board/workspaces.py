@@ -3,7 +3,9 @@
 
 from uuid import UUID
 
-from .models import Team
+from rest_framework.permissions import SAFE_METHODS
+
+from .models import Membership
 
 
 def personal_key(user):
@@ -19,8 +21,10 @@ def current_workspace(request):
             team_id = UUID(selected)
         except ValueError:
             return None
-        team = Team.objects.filter(pk=team_id, memberships__user=request.user).first()
-        return team.workspace if team else None
+        membership = Membership.objects.select_related("team").filter(team_id=team_id, user=request.user).first()
+        if not membership or (request.method not in SAFE_METHODS and membership.role == "viewer"):
+            return None
+        return membership.team.workspace
     if request.user.is_authenticated:
         return personal_key(request.user)
     if request.session.get("workspace") == "demo":
