@@ -1,4 +1,5 @@
 import {
+  signal,
   ChangeDetectorRef,
   Component,
   EventEmitter,
@@ -39,6 +40,23 @@ export class EditTask implements OnInit {
   @Output() close = new EventEmitter<void>();
   @Output() changed = new EventEmitter<void>();
 
+  error = signal('');
+  private failed(error: unknown) {
+    const status = (error as { status?: number }).status;
+    this.error.set(
+      status === 409
+        ? 'This task changed. Copy any unsaved edits, then close and reopen it.'
+        : status === 404
+          ? 'This item no longer exists. Close and refresh the board.'
+          : status === 403
+            ? 'You no longer have access. Please sign in again.'
+            : 'Could not complete the request. Check your connection and try again.',
+    );
+    if ([403, 404, 409].includes(status ?? 0)) {
+      this.taskService.clearCache();
+      this.changed.emit();
+    }
+  }
   task: Task | null = null;
   subtasks: Subtask[] = [];
   assignedContacts: Contact[] = [];
@@ -61,13 +79,14 @@ export class EditTask implements OnInit {
    * Loads the current task data with subtasks and assigned contacts from the Join API.
    */
   async loadTask() {
+    this.error.set('');
     try {
       this.task = await this.taskService.getTask(this.taskId);
       this.subtasks = await this.subtaskService.getSubtasks(this.taskId);
       this.assignedContacts = await this.taskService.getAssignedContacts(this.task.id);
       this.changeDetectorRef.detectChanges();
     } catch (e) {
-      console.error('Error loading task:', e);
+      this.failed(e);
     }
   }
 
@@ -108,13 +127,14 @@ export class EditTask implements OnInit {
    * Toggles the done state of a subtask and saves it to the Join API.
    */
   async toggleSubtask(subtask: Subtask) {
+    this.error.set('');
     try {
       const updated = await this.subtaskService.updateSubtask(subtask.id, { done: !subtask.done });
       this.subtasks = this.subtasks.map((s) => (s.id === updated.id ? updated : s));
       this.changed.emit();
       this.changeDetectorRef.detectChanges();
     } catch (e) {
-      console.error('Error updating subtask:', e);
+      this.failed(e);
     }
   }
 
@@ -123,15 +143,13 @@ export class EditTask implements OnInit {
    */
   async deleteTask() {
     if (!this.task) return;
+    this.error.set('');
     try {
-      for (const subtask of this.subtasks) {
-        await this.subtaskService.deleteSubtask(subtask.id);
-      }
       await this.taskService.deleteTask(this.task.id);
       this.changed.emit();
       this.close.emit();
     } catch (e) {
-      console.error('Error deleting task:', e);
+      this.failed(e);
     }
   }
 
@@ -152,11 +170,12 @@ export class EditTask implements OnInit {
 
   /** Fetches all contacts, needed to populate the assign-contacts dropdown in edit mode. */
   private async loadAllContacts() {
+    this.error.set('');
     try {
       this.allContacts = await this.contactService.getContacts();
       this.changeDetectorRef.detectChanges();
     } catch (e) {
-      console.error('Error loading contacts:', e);
+      this.failed(e);
     }
   }
 
@@ -170,13 +189,14 @@ export class EditTask implements OnInit {
    */
   async onAddSubtask(title: string) {
     if (!this.task) return;
+    this.error.set('');
     try {
       const subtask = await this.subtaskService.addSubtask({ task_id: this.task.id, title });
       this.subtasks = [...this.subtasks, subtask];
       this.changed.emit();
       this.changeDetectorRef.detectChanges();
     } catch (e) {
-      console.error('Error adding subtask:', e);
+      this.failed(e);
     }
   }
 
@@ -184,13 +204,14 @@ export class EditTask implements OnInit {
    * Saves the edited title of a subtask to the Join API.
    */
   async onUpdateSubtask(event: { id: string; title: string }) {
+    this.error.set('');
     try {
       const updated = await this.subtaskService.updateSubtask(event.id, { title: event.title });
       this.subtasks = this.subtasks.map((s) => (s.id === updated.id ? updated : s));
       this.changed.emit();
       this.changeDetectorRef.detectChanges();
     } catch (e) {
-      console.error('Error updating subtask:', e);
+      this.failed(e);
     }
   }
 
@@ -198,13 +219,14 @@ export class EditTask implements OnInit {
    * Removes a subtask permanently from the Join API.
    */
   async onRemoveSubtask(id: string) {
+    this.error.set('');
     try {
       await this.subtaskService.deleteSubtask(id);
       this.subtasks = this.subtasks.filter((s) => s.id !== id);
       this.changed.emit();
       this.changeDetectorRef.detectChanges();
     } catch (e) {
-      console.error('Error deleting subtask:', e);
+      this.failed(e);
     }
   }
 
@@ -213,6 +235,7 @@ export class EditTask implements OnInit {
    */
   async saveTask() {
     if (!this.task || !this.editTitle.trim()) return;
+    this.error.set('');
     try {
       this.task = await this.taskService.updateTask(this.task.id, {
         title: this.editTitle.trim(),
@@ -226,7 +249,7 @@ export class EditTask implements OnInit {
       this.changed.emit();
       this.changeDetectorRef.detectChanges();
     } catch (e) {
-      console.error('Error saving task:', e);
+      this.failed(e);
     }
   }
 }

@@ -36,6 +36,8 @@ class JoinFlow(TestCase):
         self.send("tasks/positions/", [{**change, "status": "todo"}, {**change, "id": "00000000-0000-0000-0000-000000000000"}], status=400)
         detail = "tasks/" + task["id"] + "/"
         self.assertEqual(self.client.get(self.root + detail).json()["status"], "done")
+        removed = self.send("subtasks/", {"task_id": task["id"], "title": "Already gone"}, status=201)
+        self.send("subtasks/" + removed["id"] + "/", method="delete", status=204)
         self.send(detail, method="delete", status=204)
         self.assertEqual(self.client.get(self.root + "subtasks/" + sub["id"] + "/").status_code, 404)
 

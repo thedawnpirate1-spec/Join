@@ -54,7 +54,7 @@ export class Board implements OnInit {
       this.groupTasksByStatus(tasks);
       this.changeDetectorRef.detectChanges();
     } catch (e) {
-      console.error('Error loading tasks:', e);
+      this.toast.showError('Could not load tasks. Please reload the board.');
     }
   }
 
