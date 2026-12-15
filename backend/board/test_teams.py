@@ -59,6 +59,26 @@ class Teams(TestCase):
         self.assertEqual(self.post(self.team + "/invite/", email="new@example.com").status_code, 403)
         self.assertEqual(self.client.get(self.url).json()[0]["members"], ["Ada", "Ben"])
 
+    def test_failed_resend_preserves_previous_link(self):
+        token = self.invite()
+        with patch("board.teams.send_mail", side_effect=OSError("Mail unavailable")):
+            response = self.post(self.team + "/invite/", email=self.other.email)
+            self.assertEqual(response.status_code, 503)
+        self.client.force_login(self.other)
+        self.assertEqual(self.post("accept/", token=token).status_code, 200)
+
+    def test_revoke_during_resend_wins(self):
+        self.invite()
+
+        def revoke(*args):
+            self.post(self.team + "/revoke/", email=self.other.email)
+            return 1
+
+        with patch("board.teams.send_mail", side_effect=revoke):
+            response = self.post(self.team + "/invite/", email=self.other.email)
+            self.assertEqual(response.status_code, 409)
+        self.assertEqual(self.client.get(self.url).json()[0]["pending"], [])
+
     def test_expired_invite(self):
         token = self.invite()
         self.client.force_login(self.other)

@@ -80,11 +80,10 @@ class InvitationView(APIView):
                 return Response(status=204)
             if Membership.objects.filter(team_id=team_id, user__email__iexact=email).exists():
                 return Response({"detail": "Already a team member."}, status=400)
-            token = secrets.token_urlsafe(32)
-            fingerprint = digest(token)
-            Invitation.objects.update_or_create(team_id=team_id, email=email, defaults={
-                "digest": fingerprint, "expires": timezone.now() + timezone.timedelta(days=7),
-            })
+            invitations = Invitation.objects.filter(team_id=team_id, email=email)
+            previous = invitations.values_list("digest", flat=True).first()
+        # Do not hold a SQLite write lock while waiting for the mail service.
+        token = secrets.token_urlsafe(32)
         url = f"{settings.JOIN_PUBLIC_URL}/workspaces#{token}"
         try:
             sent = send_mail("Join team invitation",
@@ -93,8 +92,15 @@ class InvitationView(APIView):
         except (OSError, ValueError):
             sent = 0
         if not sent:
-            Invitation.objects.filter(digest=fingerprint).delete()
             return Response({"detail": "Could not send invitation."}, status=503)
+        with transaction.atomic():
+            members = Membership.objects.filter(team_id=team_id)
+            if (members.first() != owner or members.filter(user__email__iexact=email).exists()
+                    or invitations.values_list("digest", flat=True).first() != previous):
+                return Response({"detail": "The invitation changed during delivery. Review the team."}, status=409)
+            Invitation.objects.update_or_create(team_id=team_id, email=email, defaults={
+                "digest": digest(token), "expires": timezone.now() + timezone.timedelta(days=7),
+            })
         return Response(status=201)
 
 
