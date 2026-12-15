@@ -153,6 +153,18 @@ class Teams(TestCase):
         self.client.force_login(self.owner)
         self.assertEqual(self.client.get(self.tasks, **self.headers).json()[0]["title"], "Revised")
 
+    def test_create_with_subtasks(self):
+        def create(titles):
+            return self.client.post(self.tasks, {"title": "Plan", "priority": "low", "subtask_titles": titles},
+                                    content_type="application/json", **self.headers)
+        self.assertEqual(create(["Valid", " "]).status_code, 400)
+        self.assertEqual(self.client.get(self.tasks, **self.headers).json(), [])
+        result = create(["Write", "Review"])
+        self.assertEqual(result.status_code, 201)
+        rows = self.client.get("/api/join/subtasks/", **self.headers).json()
+        self.assertEqual({row["title"] for row in rows}, {"Write", "Review"})
+        self.assertTrue(all(row["task_id"] == result.json()["id"] for row in rows))
+
     def test_conflicting_edits_and_reorder(self):
         def create(title):
             return self.client.post(self.tasks, {"title": title, "priority": "low"},

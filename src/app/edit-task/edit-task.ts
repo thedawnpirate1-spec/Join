@@ -145,7 +145,12 @@ export class EditTask implements OnInit {
     if (!this.task) return;
     this.error.set('');
     try {
-      await this.taskService.deleteTask(this.task.id, this.task.version);
+      try {
+        await this.taskService.deleteTask(this.task.id, this.task.version);
+      } catch (error) {
+        if ((error as { status?: number }).status !== 404) throw error;
+        this.taskService.clearCache();
+      }
       this.changed.emit();
       this.close.emit();
     } catch (e) {

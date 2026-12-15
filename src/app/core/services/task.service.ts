@@ -37,9 +37,13 @@ export class TaskService {
   }
 
   /** Creates a task, defaulting its status/position, and keeps the in-memory cache in sync. */
-  async addTask(task: NewTask, assignedContactIds: string[] = []): Promise<Task> {
+  async addTask(
+    task: NewTask,
+    assignedContactIds: string[] = [],
+    subtask_titles: string[] = [],
+  ): Promise<Task> {
     const payload = this.buildNewTaskPayload(task, assignedContactIds);
-    const data = await api<Task>('tasks/', 'POST', payload);
+    const data = await api<Task>('tasks/', 'POST', { ...payload, subtask_titles });
 
     const newTask = data as Task;
     this.cacheNewTask(newTask);

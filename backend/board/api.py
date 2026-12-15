@@ -16,6 +16,23 @@ class ContactSerializer(serializers.ModelSerializer):
 
 
 class TaskSerializer(serializers.ModelSerializer):
+    subtask_titles = serializers.ListField(
+        child=serializers.CharField(max_length=255), required=False, write_only=True,
+    )
+
+    def validate_subtask_titles(self, titles):
+        if self.instance is not None:
+            raise serializers.ValidationError("Only supported during creation.")
+        return titles
+
+    def create(self, validated_data):
+        titles = validated_data.pop("subtask_titles", [])
+        task = super().create(validated_data)
+        Subtask.objects.bulk_create([
+            Subtask(task=task, title=title, workspace=task.workspace) for title in titles
+        ])
+        return task
+
     contact_ids = serializers.PrimaryKeyRelatedField(source="contacts", many=True, queryset=Contact.objects.none(), required=False)
 
     def __init__(self, *args, **kwargs):
