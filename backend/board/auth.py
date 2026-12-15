@@ -12,6 +12,7 @@ from rest_framework.views import APIView
 
 from .demo import refresh_guest_board
 from .models import Contact
+from .workspaces import current_workspace, personal_key
 
 
 class Credentials(serializers.Serializer):
@@ -36,7 +37,10 @@ class SessionView(APIView):
         if operation != "session":
             raise NotFound()
         get_token(request)
-        return Response({"name": request.session.get("display_name")}, headers={"Cache-Control": "no-store"})
+        workspace = current_workspace(request)
+        name = request.user.first_name if request.user.is_authenticated else None
+        return Response({"name": "Guest" if workspace == "demo" else name,
+                         "member": request.user.is_authenticated}, headers={"Cache-Control": "no-store"})
 
     def post(self, request, operation):
         # Consume optional JSON even for guest login and logout. CGI closes
@@ -49,9 +53,9 @@ class SessionView(APIView):
             email = data["email"].lower()
             try:
                 with transaction.atomic():
-                    User.objects.create_user(username=email, email=email, first_name=data["name"], password=data["password"])
+                    user = User.objects.create_user(username=email, email=email, first_name=data["name"], password=data["password"])
                     first, _, last = data["name"].partition(" ")
-                    Contact.objects.create(workspace="members", first_name=first, last_name=last, email=email)
+                    Contact.objects.create(workspace=personal_key(user), first_name=first, last_name=last, email=email)
             except IntegrityError:
                 return Response({"detail": "EMAIL_EXISTS"}, status=409)
             return Response(status=201)
@@ -71,8 +75,8 @@ class SessionView(APIView):
             if user is None:
                 raise AuthenticationFailed("Invalid credentials")
             login(request, user)
-            name, workspace = user.first_name, "members"
+            name, workspace = user.first_name, personal_key(user)
         else:
             raise NotFound()
         request.session.update({"workspace": workspace, "display_name": name})
-        return Response({"name": name})
+        return Response({"name": name, "member": workspace != "demo"})

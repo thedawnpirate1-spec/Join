@@ -5,6 +5,7 @@ from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 
 from .models import Contact, Task, Subtask
+from .workspaces import current_workspace
 
 
 class ContactSerializer(serializers.ModelSerializer):
@@ -19,7 +20,7 @@ class TaskSerializer(serializers.ModelSerializer):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["contact_ids"].child_relation.queryset = Contact.objects.filter(workspace=self.context["request"].session["workspace"])
+        self.fields["contact_ids"].child_relation.queryset = Contact.objects.filter(workspace=self.context["view"].workspace)
 
     class Meta:
         model = Task
@@ -31,7 +32,7 @@ class SubtaskSerializer(serializers.ModelSerializer):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["task_id"].queryset = Task.objects.filter(workspace=self.context["request"].session["workspace"])
+        self.fields["task_id"].queryset = Task.objects.filter(workspace=self.context["view"].workspace)
 
     class Meta:
         model = Subtask
@@ -41,14 +42,15 @@ class SubtaskSerializer(serializers.ModelSerializer):
 class BoardView(viewsets.ModelViewSet):
     def initial(self, request, *args, **kwargs):
         super().initial(request, *args, **kwargs)
-        if not request.session.get("workspace"):
+        self.workspace = current_workspace(request)
+        if self.workspace is None:
             raise PermissionDenied()
 
     def get_queryset(self):
-        return self.serializer_class.Meta.model.objects.filter(workspace=self.request.session["workspace"]).order_by("created_at")
+        return self.serializer_class.Meta.model.objects.filter(workspace=self.workspace).order_by("created_at")
 
     def perform_create(self, serializer):
-        serializer.save(workspace=self.request.session["workspace"])
+        serializer.save(workspace=self.workspace)
 
 
 class Contacts(BoardView):
