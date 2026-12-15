@@ -155,6 +155,7 @@ test('team invitation opens a shared board without changing the private tab', as
   await register(page, first, password);
   await login(page, first, password);
   await workspaces(page).click();
+  await expect(page.getByText('Current workspace \u00b7 Only you')).toBeVisible();
   await page.getByLabel('Team name').fill('Studio North');
   await page.getByRole('button', { name: 'Create team' }).click();
   await page.getByLabel('Invite by email').fill(second);
@@ -163,6 +164,10 @@ test('team invitation opens a shared board without changing the private tab', as
   await page.getByRole('button', { name: 'Open team board' }).click();
   await saveTask(page, 'Shared studio task');
 
+  await workspaces(page).click();
+  await page.getByRole('button', { name: 'Manage' }).click();
+  await page.getByRole('button', { name: 'Delete team' }).click();
+  await page.getByLabel('Type DELETE').fill('DELETE');
   const letter = await artist.request.get('/test-inbox/', { params: { email: second } });
   await artist.goto((await letter.json()).url);
   await expect(artist).toHaveURL(/\/login$/);
@@ -175,6 +180,12 @@ test('team invitation opens a shared board without changing the private tab', as
   await expect(artist).toHaveURL(/\/summary$/);
   await artist.getByRole('link', { name: /Board/i }).click();
   await expect(artist.getByText('Shared studio task')).toBeVisible();
+  await page.getByRole('button', { name: 'Confirm deletion' }).click();
+  await expect(page.getByText(/The team changed/)).toBeVisible();
+  await expect(page.getByText(/Owner.*2 people/)).toBeVisible();
+  await page.getByRole('button', { name: 'Open team board' }).click();
+  await expect(page).toHaveURL(/\/summary$/);
+  await page.getByRole('link', { name: /Board/i }).click();
   const privateTab = await artist.context().newPage();
   await privateTab.goto('/join/board');
   await expect(workspaces(privateTab)).toContainText('Private board');

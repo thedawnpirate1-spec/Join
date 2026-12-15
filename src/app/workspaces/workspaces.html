@@ -18,7 +18,7 @@
   <section class="row">
     <div>
       <h2>Private board</h2>
-      <small>{{ !active() ? 'Current workspace � ' : '' }}Only you</small>
+      <small>{{ !active() ? 'Current workspace · ' : '' }}Only you</small>
     </div>
     <button (click)="open()" [disabled]="busy()">Open private board</button>
   </section>
@@ -40,8 +40,8 @@
         <div>
           <h3>{{ team.name }}</h3>
           <small
-            >{{ active() === team.id ? 'Current workspace � ' : ''
-            }}{{ team.owner ? 'Owner' : 'Member' }} � {{ team.members.length }}
+            >{{ active() === team.id ? 'Current workspace · ' : ''
+            }}{{ team.owner ? 'Owner' : 'Member' }} · {{ team.members.length }}
             {{ team.members.length === 1 ? 'person' : 'people' }}</small
           >
         </div>
@@ -62,7 +62,7 @@
         <h3>Members</h3>
         <ul>
           @for (member of team.members; track $index) {
-            <li>{{ member }} {{ $first ? ' � Owner' : '' }}</li>
+            <li>{{ member }} {{ $first ? ' · Owner' : '' }}</li>
           }
         </ul>
         @if (team.owner) {
@@ -81,7 +81,7 @@
           </form>
           @for (address of team.pending; track address) {
             <p class="row">
-              <span>Pending � {{ address }}</span
+              <span>Pending · {{ address }}</span
               ><button class="subtle" (click)="invite(team, address)" [disabled]="busy()">
                 Revoke
               </button>
