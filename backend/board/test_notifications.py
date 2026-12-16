@@ -59,6 +59,20 @@ class NotificationTests(TestCase):
         self.assertEqual(self.post().status_code, 200)
         self.assertEqual(other.get(self.inbox).json()["unread"], 0)
 
+    def test_mark_read_requires_csrf(self):
+        self.assertEqual(self.post().status_code, 201)
+        item = Notification.objects.get()
+        url = f"{self.inbox}{item.pk}/read/"
+        tab = Client(enforce_csrf_checks=True)
+        tab.force_login(self.user)
+        tab.get("/api/join/auth/session/")
+        self.assertEqual(tab.post(url).status_code, 403)
+        item.refresh_from_db()
+        self.assertFalse(item.read)
+        self.assertEqual(tab.post(url, HTTP_X_CSRFTOKEN=tab.cookies["join_csrf"].value).status_code, 200)
+        item.refresh_from_db()
+        self.assertTrue(item.read)
+
     def test_delivery_failure_rolls_back_comment_and_mentions(self):
         with patch.object(Notification.objects, "bulk_create", side_effect=RuntimeError("delivery")):
             with self.assertRaisesRegex(RuntimeError, "delivery"):

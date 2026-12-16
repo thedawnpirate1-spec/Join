@@ -1,5 +1,7 @@
 """In-app mention delivery is tied to one membership, including for viewers."""
-from django.db import transaction
+from contextlib import contextmanager
+
+from django.db import connection, transaction
 from django.db.models import Q
 from rest_framework import serializers
 from rest_framework.exceptions import NotFound
@@ -37,10 +39,29 @@ def describe(item):
     }
 
 
+@contextmanager
+def inbox_snapshot():
+    """Keep access checks, count and page consistent without reserving a SQLite write."""
+    if connection.vendor != "sqlite" or connection.in_atomic_block:
+        with transaction.atomic():
+            yield
+        return
+
+    # Django reads this connection-local option when entering atomic(). Never
+    # change DATABASES or relax IMMEDIATE for mark-read and other writes.
+    previous = connection.transaction_mode
+    connection.transaction_mode = "DEFERRED"
+    try:
+        with transaction.atomic():
+            yield
+    finally:
+        connection.transaction_mode = previous
+
+
 class InboxView(APIView):
     permission_classes = [IsAuthenticated]
 
-    @transaction.atomic
+    @inbox_snapshot()
     def get(self, request):
         visible = visible_notifications(request.user)
         unread = visible.filter(read=False).count()

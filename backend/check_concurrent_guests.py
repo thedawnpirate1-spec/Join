@@ -101,6 +101,32 @@ def check_comment_race(team_id, board_id, task, users):
     print("Two concurrent retries produced one comment and one delivery.")
 
 
+def check_inbox_snapshot(user):
+    """A poll must hold a snapshot but leave the writer reservation available."""
+    from unittest.mock import patch
+    from board.notifications import visible_notifications
+
+    client = Client()
+    client.force_login(user)
+    db = connections["default"]
+
+    def probe(reader):
+        visible = visible_notifications(reader)
+        if not db.connection.in_transaction:
+            raise AssertionError("Visibility and delivery must share one snapshot")
+        with closing(sqlite3.connect(os.environ["JOIN_DATABASE"], timeout=0)) as writer:
+            writer.execute("BEGIN IMMEDIATE")
+            writer.rollback()
+        return visible
+
+    with patch("board.notifications.visible_notifications", side_effect=probe) as checked:
+        response = client.get("/api/join/notifications/")
+        checked.assert_called_once()
+    if response.json()["unread"] != 1 or db.transaction_mode != "IMMEDIATE":
+        raise AssertionError("Poll lost the mention or changed subsequent write transactions")
+    print("Inbox snapshot left the SQLite writer reservation available.")
+
+
 def main():
     with TemporaryDirectory() as tmp:
         os.environ.update(
@@ -215,6 +241,7 @@ def main():
             from django.contrib.auth.models import User
             writers = [User.objects.get(pk=user.pk) for user in users]
             check_comment_race(team.pk, board.pk, upgraded, writers)
+            check_inbox_snapshot(writers[1])
             check_catalog_races(writers[0])
             with ThreadPoolExecutor(max_workers=2) as pool:
                 results = [pool.submit(login) for _ in range(2)]
