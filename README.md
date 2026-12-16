@@ -2,6 +2,10 @@
 
 Join is a collaborative Kanban board built as an Angular team project. This branch connects the client to a Django REST Framework API backed by SQLite. Guests share a seeded demo board. Each account has a private board and contact directory.
 
+## Sprint 6 verification
+
+The [sprint report](SPRINT_6.md) records the independent review, fixes, limitations and retrospective. The final implementation passed 55 Django tests, 34 Vitest tests and 8 Chromium browser tests on isolated data. See [#42](https://github.com/thedawnpirate1-spec/Join/issues/42) for the closing commit and CI evidence. Physical devices, screen readers and production mail remain unverified.
+
 ## Team workspaces
 
 After signing in, use Workspaces in the header to create a team or return to your private board. Each tab remembers its own selection. Board requests with an X-Join-Team header require an active membership. Guests cannot select teams. Changes by other members appear after refreshing.
@@ -17,7 +21,7 @@ Open **Workspaces > Manage** to view the roster. The owner and admins can invite
 
 Choose an action beside a person and select Apply. A transfer makes the former owner a Member and revokes pending invitations. If the owner leaves or deletes their account, the longest-standing remaining Admin or Member takes over and pending invitations are revoked. If only Viewers would remain, transfer ownership explicitly first. The last person must delete the team explicitly or wait for another person to join before deleting their account.
 
-Role changes apply to the next API request. Refresh open tabs to update controls and clear previously loaded data. The API checks the roster version on membership changes and exits. Private boards and guest sessions are independent of team roles.
+Role changes apply to the next API request. Open team discussions also check membership on focus and once a minute while visible. Refresh open tabs to restore newly granted rights and clear previously loaded data. The API checks the roster version on membership changes and exits. Private boards and guest sessions are independent of team roles.
 
 ## Projects and boards
 
@@ -43,17 +47,17 @@ Use `GET` or `POST /api/join/tasks/{id}/comments/` with `X-Join-Team` and, for a
 
 Optionally include `mention_ids` with up to 100 positive membership IDs from the selected team's `people` list. The server verifies all IDs during the write. A missing or unrelated membership returns HTTP 409 without saving the comment. Duplicates and self references are omitted. Plain text alone never selects anyone.
 
-A successful post returns HTTP 201 with `id`, `text`, `author` (display name), `created_at` and `mentions` (membership ID and current display name). Leaving the team removes the corresponding mention links. Rejoining does not restore them. GET returns up to 30 entries in `results`, oldest ID first. Pass `next_after` as `?after=...` until it is null. Deleting the task or team removes comments. Deleting an account replaces its author attribution with "Deleted user" while preserving the original text.
+A successful post returns HTTP 201 with `id`, `text`, `author` (display name), `created_at` and `mentions` (membership ID and current display name). Leaving the team removes the corresponding mention links. Rejoining does not restore them. GET returns up to 30 entries in `results`, oldest ID first. Pass `next_after` as `?after=...` for later comments or `previous_before` as `?before=...` for earlier comments. Use one cursor per request. Deleting the task or team removes comments. Deleting an account replaces its author attribution with "Deleted user" while preserving the original text.
 
 ## Notifications
 
-Open the bell in the header to see mentions across your teams. **Mark as read** keeps you on the current board. **Open task** marks the item read and switches this tab to the destination board. Save any edits first. The list refreshes when opened, on window focus and once a minute while visible. Read changes refresh other open tabs in browsers supporting BroadcastChannel. No email is sent.
+Open the bell in the header to see mentions across your teams. **Mark as read** keeps you on the current board. **Open task** checks the destination team and board before marking the item read, then opens the mentioned comment in this tab. The task can still become unavailable after acknowledgement. Save any edits first. The list refreshes when opened, on window focus and once a minute while visible. Read changes refresh other open tabs in browsers supporting BroadcastChannel. No email is sent.
 
 ## Notification API
 
 A comment POST can include a UUID `request_id`. Reuse it for retries of the same text and mentions on that task. The first request returns 201 and a matching retry returns 200 with the same comment. Each selected membership receives one notification in the comment transaction.
 
-`GET /api/join/notifications/` returns the signed-in recipient's unread count and up to 20 visible items, newest first. Pass `next_before` as `?before=...` for older entries. `POST /api/join/notifications/{id}/read/` checks access again, marks that item read and returns its team, board and task IDs. Both operations exclude archived boards and projects. Task deletion or departure removes the linked notifications. Rejoining starts with a new membership.
+`GET /api/join/notifications/` returns the signed-in recipient's unread count and up to 20 visible items, newest first. Pass `next_before` as `?before=...` for older entries. `POST /api/join/notifications/{id}/read/` checks access again, marks that item read and returns its team, board, task and comment IDs. The list includes team and board IDs for destination checks. The board ID is null on the default team board. Both operations exclude archived boards and projects. Task deletion or departure removes the linked notifications. Rejoining starts with a new membership.
 
 ## Task activity
 
@@ -63,7 +67,7 @@ Open a task and expand **Activity** below the details and team discussion. Each 
 
 Signed-in users can read the history of an accessible task with `GET /api/join/tasks/{id}/activity/`. Send the same team and board headers as for the task. Viewers can read. Guest sessions have no history. Each request reads the current data, newest event first. Pass `next_before` as `?before=...` for older pages of up to 20 events. Restart at the first page to see new activity.
 
-A successful task creation records `created`. A status or zero-based position change records `moved`, including rows shifted by a bulk reorder. Unchanged rows and text edits produce no event. History begins with migration 0012, without guessed events for existing tasks. Events use the current display name, show "Deleted user" after account deletion and disappear with the task. No task text, comments or account details are copied into events.
+Send each task ID only once in a bulk move to `POST /api/join/tasks/positions/`. A repeated ID rejects the entire request with HTTP 400. A successful task creation records `created`. A status or zero-based position change records `moved`, including rows shifted by a bulk reorder. Unchanged rows and text edits produce no event. History begins with migration 0012, without guessed events for existing tasks. Events use the current display name, show "Deleted user" after account deletion and disappear with the task. No task text, comments or account details are copied into events.
 
 ## Existing installations
 
