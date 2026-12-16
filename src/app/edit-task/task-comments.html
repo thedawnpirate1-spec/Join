@@ -1,0 +1,59 @@
+@if (thread(); as discussion) {
+  <section tabindex="0" aria-labelledby="discussion-heading">
+    <h3 id="discussion-heading">Comments</h3>
+    @for (row of discussion.rows(); track row.id) {
+      <article>
+        <header>
+          <strong>{{ row.author }}</strong>
+          <time [attr.datetime]="row.created_at">{{ row.created_at | date: 'medium' }}</time>
+        </header>
+        <p>{{ row.text }}</p>
+      </article>
+    }
+    @if (discussion.error()) {
+      <p role="alert">{{ discussion.error() }}</p>
+    }
+    @if (!discussion.blocked()) {
+      @if (discussion.busy() === 'load') {
+        <p role="status">Loading comments…</p>
+      } @else if (discussion.loaded() && !discussion.rows().length) {
+        <p>No comments yet.</p>
+      }
+      @if (discussion.more() || (!discussion.loaded() && discussion.error())) {
+        <button
+          type="button"
+          class="secondary"
+          [disabled]="!!discussion.busy()"
+          (click)="discussion.load()"
+        >
+          {{ discussion.loaded() ? 'Load more comments' : 'Retry' }}
+        </button>
+      }
+    }
+    @if (!readOnly() && discussion.loaded() && (!discussion.blocked() || discussion.draft())) {
+      <label for="comment-text">{{ discussion.blocked() ? 'Your draft' : 'Add a comment' }}</label>
+      <textarea
+        #editor
+        id="comment-text"
+        rows="3"
+        maxlength="2000"
+        [readOnly]="discussion.blocked() || discussion.busy() === 'post'"
+        [value]="discussion.draft()"
+        (input)="discussion.draft.set(editor.value)"
+        [attr.aria-describedby]="discussion.blocked() ? null : 'comment-count'"
+      ></textarea>
+      @if (!discussion.blocked()) {
+        <div class="actions">
+          <span id="comment-count">{{ discussion.draft().length }} / 2000</span>
+          <button
+            type="button"
+            [disabled]="!discussion.canPost()"
+            (click)="editor.focus(); discussion.post()"
+          >
+            {{ discussion.busy() === 'post' ? 'Posting…' : 'Post comment' }}
+          </button>
+        </div>
+      }
+    }
+  </section>
+}

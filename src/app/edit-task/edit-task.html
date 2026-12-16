@@ -165,6 +165,8 @@
         </div>
       }
 
+      <app-task-comments [taskId]="task.id" />
+
       @if (!readOnly()) {
         <div class="dialog-footer">
           <button type="button" class="footer-btn" (click)="deleteTask()">

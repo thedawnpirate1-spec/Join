@@ -38,6 +38,7 @@ test('member signs up, logs in and saves a card on the separate board', async ({
   await page.keyboard.press('Enter');
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByLabel('Status')).toBeVisible();
+  await expect(dialog.getByRole('heading', { name: 'Comments' })).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(card).toBeFocused();
   await page.keyboard.press('Space');
@@ -266,6 +267,29 @@ test('owner changes access and transfers the team to a mobile user', async ({ pa
   await mobile.goto((await letter.json()).url);
   await mobile.getByRole('button', { name: 'Join team' }).click();
   await saveTask(mobile, 'Read my card');
+  const card = mobile.getByRole('button', { name: 'Read my card' });
+  await card.focus();
+  await mobile.keyboard.press('Enter');
+  const dialog = mobile.getByRole('dialog');
+  await expect(dialog.getByText('No comments yet.')).toBeVisible();
+  const editor = dialog.getByLabel('Add a comment');
+  const post = dialog.getByRole('button', { name: 'Post comment' });
+  await expect(post).toBeDisabled();
+  const text = '<b>Plain text</b>\n' + 'x'.repeat(1700);
+  await editor.fill(text);
+  await mobile.keyboard.press('Tab');
+  await expect(post).toBeFocused();
+  await mobile.keyboard.press('Enter');
+  await expect(editor).toHaveValue('');
+  await expect(editor).toBeFocused();
+  const comment = dialog.getByRole('article');
+  await expect(comment.locator('p')).toHaveText(text);
+  await expect(comment.locator('b')).toHaveCount(0);
+  await expect(comment.locator('strong')).toHaveText('Test Member');
+  await expect(comment.locator('time')).toHaveAttribute('datetime', /T\d\d:/);
+  expect(await comment.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await mobile.keyboard.press('Escape');
+  await expect(card).toBeFocused();
   await page.reload();
   await page.getByRole('button', { name: 'Manage' }).click();
   await apply(page, 'viewer', 'Role updated');
@@ -275,6 +299,9 @@ test('owner changes access and transfers the team to a mobile user', async ({ pa
   await expect(mobile.getByRole('link', { name: /Add Task/i })).toHaveCount(0);
   await mobile.getByRole('button', { name: 'Read my card' }).click();
   await expect(mobile.getByLabel('Status', { exact: true })).toBeDisabled();
+  await expect(comment.locator('p')).toHaveText(text);
+  await expect(editor).toHaveCount(0);
+  await expect(post).toHaveCount(0);
   await expect(mobile.getByRole('button', { name: /^(Edit|Move|Delete)$/ })).toHaveCount(0);
   await mobile.keyboard.press('Escape');
   await expect(mobile.getByRole('dialog')).toHaveCount(0);
@@ -297,10 +324,21 @@ test('owner changes access and transfers the team to a mobile user', async ({ pa
   await staleTab.getByRole('button', { name: 'Open team board' }).click();
   await expect(spaces(staleTab)).toContainText('Role test');
   await apply(page, 'transfer', 'Ownership transferred');
+  await staleTab.getByRole('link', { name: /Board/i }).click();
+  await expect(staleTab).toHaveURL(/\/board$/);
+  await staleTab.reload();
+  await staleTab.getByRole('button', { name: 'Read my card' }).click();
+  const staleDialog = staleTab.getByRole('dialog');
+  await expect(staleDialog.getByRole('article').locator('p')).toHaveText(text);
+  await staleDialog.getByLabel('Add a comment').fill('Still writing');
   await expect(page.getByLabel('Invite by email')).toHaveCount(0);
   await mobile.reload();
   await mobile.getByRole('button', { name: 'Manage' }).click();
   await apply(mobile, 'remove', 'Member removed');
+  await staleDialog.getByRole('button', { name: 'Post comment' }).click();
+  await expect(staleDialog.getByRole('alert')).toContainText('Comments unavailable');
+  await expect(staleDialog.getByRole('article')).toHaveCount(0);
+  await expect(staleDialog.getByLabel('Your draft')).toHaveValue('Still writing');
   await staleTab.goto('/join/add-task');
   await expect(staleTab).toHaveURL(/\/workspaces$/);
   await expect(staleTab.getByRole('alert')).toContainText('unavailable');
@@ -338,6 +376,10 @@ test('private and team projects keep data and tab selections separate', async ({
   await board('Notes');
   await click('Open board');
   await saveTask(page, 'My notes');
+  await click('My notes');
+  await expect(page.getByRole('dialog').getByLabel('Status')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Comments' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
   await expect(spaces).toContainText('Private client / Notes');
   await logout(page);
   await login(page, email, password);
@@ -361,6 +403,39 @@ test('private and team projects keep data and tab selections separate', async ({
   const design = page.getByRole('listitem').filter({ hasText: 'Design' });
   await design.getByRole('button', { name: 'Open board' }).click();
   await saveTask(page, 'Studio task');
+  await click('Studio task');
+  const dialog = page.getByRole('dialog');
+  const editor = dialog.getByLabel('Add a comment');
+  const send = dialog.getByRole('button', { name: 'Post comment' });
+  await editor.fill('Design feedback');
+  await page.route('**/comments/', (route) => route.fulfill({ status: 503 }), { times: 1 });
+  await send.click();
+  await expect(dialog.getByRole('alert')).toContainText('Could not confirm');
+  await expect(editor).toHaveValue('Design feedback');
+  await send.click();
+  await expect(dialog.getByRole('article')).toContainText('Design feedback');
+  await editor.fill('Only for studio');
+  await page.keyboard.press('Escape');
+  await page.goto('/join/summary');
+  await saveTask(page, 'Second task');
+  await click('Second task');
+  await expect(dialog.getByText('No comments yet.')).toBeVisible();
+  await expect(editor).toHaveValue('');
+  await page.keyboard.press('Escape');
+
+  const pending = await page.context().newPage();
+  await pending.goto('/join/workspaces');
+  await pending.getByRole('button', { name: 'Team projects' }).click();
+  await pending
+    .getByRole('listitem')
+    .filter({ hasText: 'Design' })
+    .getByRole('button', { name: 'Open board' })
+    .click();
+  await expect(pending).toHaveURL(/\/summary$/);
+  await pending.getByRole('link', { name: /Board/i }).click();
+  await pending.getByRole('button', { name: 'Studio task' }).click();
+  await expect(pending.getByRole('article')).toContainText('Design feedback');
+  await pending.getByLabel('Add a comment').fill('Before archive');
   await expect(page.getByText('My notes')).toHaveCount(0);
   await page.setViewportSize({ width: 390, height: 844 });
   await spaces.click();
@@ -390,6 +465,13 @@ test('private and team projects keep data and tab selections separate', async ({
   const sketches = page.getByRole('listitem').filter({ hasText: 'Sketches' });
   page.once('dialog', (d) => d.accept());
   await sketches.getByRole('button', { name: 'Archive board' }).click();
+  await pending.getByRole('button', { name: 'Post comment' }).click();
+  await expect(pending.getByRole('dialog').getByRole('alert')).toContainText(
+    'Comments unavailable',
+  );
+  await expect(pending.getByRole('article')).toHaveCount(0);
+  await expect(pending.getByLabel('Your draft')).toHaveValue('Before archive');
+  await pending.close();
   await expect(page.getByRole('alert')).toContainText('unavailable');
   await page.goto('/join/add-task');
   await expect(page).toHaveURL(/\/workspaces$/);

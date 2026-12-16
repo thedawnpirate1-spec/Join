@@ -29,6 +29,12 @@ The API uses the optional `X-Join-Board` header for board data and checks the se
 
 Run Django migrations through 0009 before starting this version. Existing teams keep their previous owner and all other participants start as Members. The Sprint 1 CGI demo upgrade alone does not install team tables.
 
+## Task discussions
+
+Open a team task on the board to read comments. Use **Load more comments** for longer discussions. To reply, type in **Add a comment**, then press Tab and Enter or select **Post comment**. Viewers can read only. Reopen the task to see new replies from others.
+
+Drafts stay in the open discussion after a failed post. Copy any unsent text before closing the dialog, editing the task or switching boards. If the connection drops during submission, check for your comment before sending it again.
+
 ## Team comment API
 
 Use `GET` or `POST /api/join/tasks/{id}/comments/` with `X-Join-Team` and, for a project board, `X-Join-Board`. All team roles can read. Owners, admins and members can post JSON such as `{"text":"Ready for review"}` with the usual session and CSRF token. Text is trimmed and must contain 1-2,000 characters. Render it as plain text. The server selects the author and checks the task against the active board. Posting leaves the task version unchanged.

@@ -1,3 +1,4 @@
+import { TaskComments } from './task-comments';
 import { readOnly } from '../core/services/workspace';
 import {
   signal,
@@ -28,6 +29,7 @@ import { getCategoryDisplayLabel, getPriorityDisplayLabel } from '../core/utils/
 @Component({
   selector: 'app-edit-task',
   imports: [
+    TaskComments,
     CdkTrapFocus,
     FormsModule,
     Avatar,
