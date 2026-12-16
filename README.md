@@ -27,7 +27,7 @@ Personal projects belong to the account. Team owners and admins can create, rena
 
 The API uses the optional `X-Join-Board` header for board data and checks the selected workspace on each request. An invalid, archived or unrelated board is denied. Omitting the header selects the existing default board. Refresh open tabs after another person makes changes.
 
-Run Django migrations through 0011 before starting this version. Existing teams keep their previous owner and all other participants start as Members. The Sprint 1 CGI demo upgrade alone does not install team tables.
+Run Django migrations through 0012 before starting this version. Existing teams keep their previous owner and all other participants start as Members. The Sprint 1 CGI demo upgrade alone does not install team tables.
 
 ## Task discussions
 
@@ -54,6 +54,12 @@ Open the bell in the header to see mentions across your teams. **Mark as read** 
 A comment POST can include a UUID `request_id`. Reuse it for retries of the same text and mentions on that task. The first request returns 201 and a matching retry returns 200 with the same comment. Each selected membership receives one notification in the comment transaction.
 
 `GET /api/join/notifications/` returns the signed-in recipient's unread count and up to 20 visible items, newest first. Pass `next_before` as `?before=...` for older entries. `POST /api/join/notifications/{id}/read/` checks access again, marks that item read and returns its team, board and task IDs. Both operations exclude archived boards and projects. Task deletion or departure removes the linked notifications. Rejoining starts with a new membership.
+
+## Task activity API
+
+Signed-in users can read the history of an accessible task with `GET /api/join/tasks/{id}/activity/`. Send the same team and board headers as for the task. Viewers can read. Guest sessions have no history. Each request reads the current data, newest event first. Pass `next_before` as `?before=...` for older pages of up to 20 events. Restart at the first page to see new activity.
+
+A successful task creation records `created`. A status or zero-based position change records `moved`, including rows shifted by a bulk reorder. Unchanged rows and text edits produce no event. History begins with migration 0012, without guessed events for existing tasks. Events use the current display name, show "Deleted user" after account deletion and disappear with the task. No task text, comments or account details are copied into events.
 
 ## Existing installations
 

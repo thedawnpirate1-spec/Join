@@ -36,6 +36,19 @@ class Task(BoardRow):
     position = models.PositiveIntegerField(default=0)
 
 
+class TaskActivity(models.Model):
+    task = models.ForeignKey(Task, on_delete=models.CASCADE, related_name="activity")
+    actor = models.ForeignKey("auth.User", on_delete=models.SET_NULL, null=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    from_status = models.CharField(max_length=20, null=True)
+    from_position = models.PositiveIntegerField(null=True)
+    status = models.CharField(max_length=20)
+    position = models.PositiveIntegerField()
+
+    class Meta:
+        indexes = [models.Index(fields=["task", "id"])]
+
+
 class Comment(models.Model):
     task = models.ForeignKey(Task, on_delete=models.CASCADE, related_name="comments")
     author = models.ForeignKey("auth.User", null=True, on_delete=models.SET_NULL)

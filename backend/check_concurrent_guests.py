@@ -201,7 +201,9 @@ def main():
         old.mentions.add(recipient)
         call_command("migrate", interactive=False, verbosity=0)
         require_current_schema()
-        from board.models import Notification
+        from board.models import Notification, TaskActivity
+        if TaskActivity.objects.exists():
+            raise AssertionError("Upgrade invented historical events")
         if Notification.objects.exists():
             raise AssertionError("Upgrade delivered a historical mention")
         from board.models import Board, Comment

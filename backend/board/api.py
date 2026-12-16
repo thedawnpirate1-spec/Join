@@ -7,7 +7,7 @@ from rest_framework.decorators import action
 from rest_framework.exceptions import APIException, PermissionDenied
 from rest_framework.response import Response
 
-from .models import Comment, Contact, Membership, Notification, Task, Subtask
+from .models import Comment, Contact, Membership, Notification, Task, TaskActivity, Subtask
 from .workspaces import current_board
 
 
@@ -205,11 +205,48 @@ class Tasks(BoardView):
             "previous_before": rows[0].pk if rows and earlier else None,
         }, headers={"Cache-Control": "no-store"})
 
+    def record_activity(self, task, previous=None):
+        # BoardView keeps the task and event in the same write transaction.
+        if not self.request.user.is_authenticated or previous == (task.status, task.position):
+            return
+        old_status, old_position = previous or (None, None)
+        TaskActivity.objects.create(
+            task=task, actor=self.request.user, from_status=old_status, from_position=old_position,
+            status=task.status, position=task.position,
+        )
+
+    def perform_create(self, serializer):
+        super().perform_create(serializer)
+        self.record_activity(serializer.instance)
+
+    @action(detail=True, methods=["get"])
+    def activity(self, request, pk=None):
+        if not request.user.is_authenticated:
+            raise PermissionDenied()
+        events = self.get_object().activity.select_related("actor")
+        if "before" in request.query_params:
+            before = serializers.IntegerField(min_value=1, max_value=2**63 - 1).run_validation(
+                request.query_params["before"]
+            )
+            events = events.filter(pk__lt=before)
+        rows = list(events.order_by("-pk")[:21])
+        return Response({
+            "results": [{
+                "id": row.pk, "kind": "created" if row.from_status is None else "moved",
+                "actor": (row.actor.first_name or "Member") if row.actor_id else "Deleted user",
+                "created_at": row.created_at, "from_status": row.from_status, "status": row.status,
+                "from_position": row.from_position, "position": row.position,
+            } for row in rows[:20]],
+            "next_before": rows[19].pk if len(rows) > 20 else None,
+        }, headers={"Cache-Control": "no-store"})
+
     def perform_update(self, serializer):
         task = serializer.instance
         if self.request.data.get("version") != task.version:
             raise Conflict()
+        previous = task.status, task.position
         serializer.save(version=task.version + 1)
+        self.record_activity(task, previous)
 
     def perform_destroy(self, instance):
         if self.request.query_params.get("version") != str(instance.version):
@@ -221,14 +258,23 @@ class Tasks(BoardView):
     def positions(self, request):
         changes = Position(data=request.data, many=True)
         changes.is_valid(raise_exception=True)
+        tasks = self.get_queryset().only("status", "position", "version").in_bulk(
+            [row["id"] for row in changes.validated_data]
+        )
         for row in changes.validated_data:
-            task = self.get_queryset().filter(pk=row["id"])
-            if not task.filter(version=row["version"]).update(
-                status=row["status"], position=row["position"], version=row["version"] + 1
-            ):
-                if task.exists():
-                    raise Conflict()
+            task = tasks.get(row["id"])
+            if task is None:
                 raise serializers.ValidationError("Unknown task")
+            if task.version != row["version"]:
+                raise Conflict()
+            previous = task.status, task.position
+            task.status, task.position = row["status"], row["position"]
+            task.version += 1
+            if not self.get_queryset().filter(pk=task.pk, version=row["version"]).update(
+                status=task.status, position=task.position, version=task.version
+            ):
+                raise Conflict()
+            self.record_activity(task, previous)
         return Response(status=204)
 
 
