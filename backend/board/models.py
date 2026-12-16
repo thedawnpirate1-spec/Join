@@ -36,6 +36,17 @@ class Task(BoardRow):
     position = models.PositiveIntegerField(default=0)
 
 
+class Comment(models.Model):
+    task = models.ForeignKey(Task, on_delete=models.CASCADE, related_name="comments")
+    author = models.ForeignKey("auth.User", null=True, on_delete=models.SET_NULL)
+    text = models.CharField(max_length=2000)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["id"]
+        indexes = [models.Index(fields=["task", "id"])]
+
+
 class Subtask(BoardRow):
     task = models.ForeignKey(Task, on_delete=models.CASCADE)
     title = models.CharField(max_length=255)

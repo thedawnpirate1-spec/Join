@@ -27,7 +27,7 @@ Personal projects belong to the account. Team owners and admins can create, rena
 
 The API uses the optional `X-Join-Board` header for board data and checks the selected workspace on each request. An invalid, archived or unrelated board is denied. Omitting the header selects the existing default board. Refresh open tabs after another person makes changes.
 
-Run Django migrations through 0008 before starting this version. Existing teams keep their previous owner and all other participants start as Members. The Sprint 1 CGI demo upgrade alone does not install team tables.
+Run Django migrations through 0009 before starting this version. Existing teams keep their previous owner and all other participants start as Members. The Sprint 1 CGI demo upgrade alone does not install team tables.
 
 ## Existing installations
 

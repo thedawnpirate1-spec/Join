@@ -111,8 +111,20 @@ def main():
             child = apps.get_model("board", "Subtask").objects.create(
                 workspace=key, task=task, title="Check", done=True)
             expected.append((key, task.pk, contact.pk, child.pk))
+        previous = "0008_projects_and_boards"
+        call_command("migrate", "board", previous, interactive=False, verbosity=0)
+        apps = MigrationExecutor(connections["default"]).loader.project_state([("board", previous)]).apps
+        project = apps.get_model("board", "Project").objects.create(workspace=f"team:{team.pk}", name="Original")
+        board = apps.get_model("board", "Board").objects.create(project=project, name="Original")
+        original = apps.get_model("board", "Task").objects.create(
+            workspace=f"board:{board.pk}", title="Existing", priority="low", version=3)
         call_command("migrate", interactive=False, verbosity=0)
         require_current_schema()
+        from board.models import Board, Comment
+        Board.objects.get(pk=board.pk, project__workspace=f"team:{team.pk}", project_id=project.pk)
+        Task.objects.get(pk=original.pk, workspace=f"board:{board.pk}", title="Existing", version=3)
+        if Comment.objects.exists():
+            raise AssertionError("Unexpected comments after upgrading from 0008")
         from board.models import Subtask
         for key, task_id, contact_id, child_id in expected:
             task = Task.objects.get(pk=task_id, workspace=key, title="Original", version=4, position=5)
