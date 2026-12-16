@@ -29,6 +29,12 @@ The API uses the optional `X-Join-Board` header for board data and checks the se
 
 Run Django migrations through 0009 before starting this version. Existing teams keep their previous owner and all other participants start as Members. The Sprint 1 CGI demo upgrade alone does not install team tables.
 
+## Team comment API
+
+Use `GET` or `POST /api/join/tasks/{id}/comments/` with `X-Join-Team` and, for a project board, `X-Join-Board`. All team roles can read. Owners, admins and members can post JSON such as `{"text":"Ready for review"}` with the usual session and CSRF token. Text is trimmed and must contain 1-2,000 characters. Render it as plain text. The server selects the author and checks the task against the active board. Posting leaves the task version unchanged.
+
+A successful post returns HTTP 201 with `id`, `text`, `author` (display name) and `created_at`. GET returns up to 30 entries in `results`, oldest ID first. Pass `next_after` as `?after=...` until it is null. Deleting the task or team removes comments. Deleting an account replaces its author attribution with "Deleted user" while preserving the original text.
+
 ## Existing installations
 
 Take a consistent SQLite backup before switching. The former `members` records have no owner. They remain intact as a private archive in the database, inaccessible through Join. Existing accounts start empty. No ownership is inferred and no rows are moved. Never roll back to the shared-board API against this database, as that would reopen the archive.

@@ -4,7 +4,7 @@ from rest_framework.decorators import action
 from rest_framework.exceptions import APIException, PermissionDenied
 from rest_framework.response import Response
 
-from .models import Contact, Task, Subtask
+from .models import Comment, Contact, Task, Subtask
 from .workspaces import current_board
 
 
@@ -96,8 +96,51 @@ class Position(serializers.Serializer):
     position = serializers.IntegerField(min_value=0, max_value=2147483647)
 
 
+class CommentSerializer(serializers.ModelSerializer):
+    author = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Comment
+        fields = ["id", "text", "author", "created_at"]
+
+    def get_author(self, comment):
+        if comment.author_id is None:
+            return "Deleted user"
+        return comment.author.first_name or "Team member"
+
+    def to_internal_value(self, data):
+        if not isinstance(data, dict) or set(data) != {"text"} or not isinstance(data["text"], str):
+            raise serializers.ValidationError({"text": "Supply only a text string."})
+        return super().to_internal_value(data)
+
+
 class Tasks(BoardView):
     serializer_class = TaskSerializer
+
+    def get_serializer_class(self):
+        return CommentSerializer if self.action == "comments" else super().get_serializer_class()
+
+    @action(detail=True, methods=["get", "post"])
+    def comments(self, request, pk=None):
+        # BoardView already verified membership, write role and the active board.
+        if "X-Join-Team" not in request.headers or not request.user.is_authenticated:
+            raise PermissionDenied()
+        task = self.get_object()
+        if request.method == "POST":
+            form = self.get_serializer(data=request.data)
+            form.is_valid(raise_exception=True)
+            form.save(task=task, author=request.user)
+            return Response(form.data, status=201, headers={"Cache-Control": "no-store"})
+
+        after = serializers.IntegerField(min_value=0, max_value=2**63 - 1).run_validation(
+            request.query_params.get("after", "0")
+        )
+        size = 30
+        rows = list(task.comments.select_related("author").filter(pk__gt=after).order_by("pk")[:size + 1])
+        return Response({
+            "results": self.get_serializer(rows[:size], many=True).data,
+            "next_after": rows[size - 1].pk if len(rows) > size else None,
+        }, headers={"Cache-Control": "no-store"})
 
     def perform_update(self, serializer):
         task = serializer.instance

@@ -60,6 +60,36 @@ def check_catalog_races(user):
     print("Concurrent renames and project archival preserved catalog state.")
 
 
+def check_comment_race(team_id, board_id, task, users):
+    """Post to one upgraded project task from two independent sessions."""
+    barrier = Barrier(2, timeout=10)
+
+    def post(user):
+        try:
+            client = Client()
+            client.force_login(user)
+            barrier.wait()
+            response = client.post(
+                f"/api/join/tasks/{task.pk}/comments/", {"text": user.username},
+                content_type="application/json", HTTP_X_JOIN_TEAM=str(team_id),
+                HTTP_X_JOIN_BOARD=str(board_id),
+            )
+            if response.status_code != 201:
+                raise AssertionError(f"Comment failed: {response.status_code}")
+            return response.json()["id"]
+        finally:
+            connections.close_all()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        ids = list(pool.map(post, users))
+    rows = list(task.comments.values_list("id", "author_id", "text"))
+    expected = [(pk, user.pk, user.username) for pk, user in zip(ids, users)]
+    task.refresh_from_db()
+    if rows != sorted(expected) or task.version != 3:
+        raise AssertionError("Concurrent posts lost a comment, changed its author or edited the task")
+    print("Both concurrent posts survived with the correct authors and unchanged task version.")
+
+
 def main():
     with TemporaryDirectory() as tmp:
         os.environ.update(
@@ -122,7 +152,7 @@ def main():
         require_current_schema()
         from board.models import Board, Comment
         Board.objects.get(pk=board.pk, project__workspace=f"team:{team.pk}", project_id=project.pk)
-        Task.objects.get(pk=original.pk, workspace=f"board:{board.pk}", title="Existing", version=3)
+        upgraded = Task.objects.get(pk=original.pk, workspace=f"board:{board.pk}", title="Existing", version=3)
         if Comment.objects.exists():
             raise AssertionError("Unexpected comments after upgrading from 0008")
         from board.models import Subtask
@@ -153,7 +183,9 @@ def main():
 
         try:
             from django.contrib.auth.models import User
-            check_catalog_races(User.objects.get(pk=users[0].pk))
+            writers = [User.objects.get(pk=user.pk) for user in users]
+            check_comment_race(team.pk, board.pk, upgraded, writers)
+            check_catalog_races(writers[0])
             with ThreadPoolExecutor(max_workers=2) as pool:
                 results = [pool.submit(login) for _ in range(2)]
                 first, second = [future.result() for future in results]
