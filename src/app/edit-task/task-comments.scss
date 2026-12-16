@@ -23,6 +23,11 @@ p {
 h3 {
   font-size: 20px;
 }
+article[aria-current] {
+  outline: 2px solid var(--color-button-hover);
+  outline-offset: -2px;
+  scroll-margin-top: 90px;
+}
 article {
   background: var(--color-background);
   border-radius: 0 12px 12px;

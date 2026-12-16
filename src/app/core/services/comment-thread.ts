@@ -20,6 +20,7 @@ interface TaskComment {
 interface CommentPage {
   results: TaskComment[];
   next_after: number | null;
+  previous_before: number | null;
 }
 
 /** One dialog instance owns this thread. Never cache drafts across tasks or workspaces. */
@@ -37,6 +38,7 @@ export class CommentThread {
   readonly error = signal('');
   readonly blocked = signal(false);
   readonly loaded = signal(false);
+  readonly before = signal<number | null>(null);
   readonly more = signal(false);
   readonly canPost = computed(
     () =>
@@ -49,7 +51,10 @@ export class CommentThread {
       this.draft().length <= 2000,
   );
 
-  constructor(taskId: string) {
+  constructor(
+    taskId: string,
+    private readonly target: number | null = null,
+  ) {
     this.path = 'tasks/' + taskId + '/comments/';
   }
 
@@ -63,17 +68,28 @@ export class CommentThread {
     );
   }
 
-  async load() {
-    if (!this.current() || this.busy() || (this.loaded() && !this.more())) return;
+  async load(earlier = false) {
+    if (!this.current() || this.busy()) return;
+    if (earlier ? !this.before() : this.loaded() && !this.more()) return;
     this.busy.set('load');
     this.error.set('');
     try {
-      const query = this.after === null ? '' : '?after=' + this.after;
-      const page = await api<CommentPage>(this.path + query);
+      const target = !this.loaded() ? this.target : null;
+      const after = target ? target - 1 : this.after;
+      const query = earlier ? '?before=' + this.before() : after === null ? '' : '?after=' + after;
+      let page = await api<CommentPage>(this.path + query);
       if (!this.current()) return;
+      if (target && page.results[0]?.id !== target) {
+        page = await api<CommentPage>(this.path);
+        if (!this.current()) return;
+        this.error.set('Comment unavailable. Showing the conversation from the start.');
+      }
       this.merge(page.results);
-      this.after = page.next_after;
-      this.more.set(this.after !== null);
+      if (earlier || !this.loaded()) this.before.set(page.previous_before ?? null);
+      if (!earlier) {
+        this.after = page.next_after;
+        this.more.set(this.after !== null);
+      }
       this.loaded.set(true);
     } catch (error) {
       this.failed(error, 'Could not load comments. Try again.');

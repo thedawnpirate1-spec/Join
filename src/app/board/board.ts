@@ -35,6 +35,7 @@ export class Board implements OnInit {
   searchTerm = '';
   showAddTaskDialog = false;
   addTaskStatus: TaskStatus = 'todo';
+  commentId: number | null = null;
   selectedTaskId: string | null = null;
   private isDragging = false;
 
@@ -44,7 +45,11 @@ export class Board implements OnInit {
   doneTasks: Task[] = [];
 
   ngOnInit() {
-    void this.loadTasks(this.route.snapshot.queryParamMap.get('task'));
+    const params = this.route.snapshot.queryParamMap;
+    const comment = Number(params.get('comment'));
+    if (params.get('task') && Number.isSafeInteger(comment) && comment > 0)
+      this.commentId = comment;
+    void this.loadTasks(params.get('task'));
   }
 
   /** Loads all tasks and re-groups the columns whenever a background revalidation refreshes them. */
@@ -171,12 +176,14 @@ export class Board implements OnInit {
       this.isDragging = false;
       return;
     }
+    this.commentId = null;
     this.selectedTaskId = task.id;
     this.changeDetectorRef.detectChanges();
   }
 
   /** Closes the task detail dialog. */
   closeTaskDialog() {
+    this.commentId = null;
     this.selectedTaskId = null;
     this.changeDetectorRef.detectChanges();
   }

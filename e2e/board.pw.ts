@@ -597,6 +597,13 @@ test('mention inbox syncs tabs and opens the project task on mobile and desktop'
     await expect(dialog.getByText(text, { exact: true })).toHaveCount(1);
   };
   await expect(page.getByLabel('Add a comment')).toBeVisible();
+  // Populate a complete older page before either mention.
+  const history = page.getByRole('dialog');
+  for (let i = 1; i <= 30; i++) {
+    await history.getByLabel('Add a comment').fill('Earlier ' + i);
+    await button(page, 'Post comment').click();
+    await expect(history.getByText('Earlier ' + i, { exact: true })).toHaveCount(1);
+  }
   // Lose the first response after Django has committed, then retry from the same draft.
   await page.route(
     '**/comments/',
@@ -630,6 +637,14 @@ test('mention inbox syncs tabs and opens the project task on mobile and desktop'
   await expect(spaces(mobile)).toContainText('Release / Launch');
   await expect(mobile.getByRole('dialog', { name: 'Review launch' })).toBeVisible();
   await expect(mobile.getByText('Please review', { exact: true })).toHaveCount(1);
+  const target = mobile.locator('article[aria-current="true"]');
+  await expect(target).toContainText('Please review');
+  await expect(target).toBeFocused();
+  await expect(target).toBeInViewport();
+  await expect(mobile.getByRole('article')).toHaveCount(1);
+  await button(mobile, 'Load earlier comments').tap();
+  await expect(mobile.getByRole('article')).toHaveCount(31);
+  await expect(mobile.getByText('Earlier 1', { exact: true })).toBeVisible();
   await send(mobile, 'Ready to ship');
   const desktop = await page.context().newPage();
   await desktop.goto('/join/summary');
@@ -639,7 +654,13 @@ test('mention inbox syncs tabs and opens the project task on mobile and desktop'
   await button(desktop, 'Open task').click();
   await expect(spaces(desktop)).toContainText('Release / Launch');
   await expect(desktop.getByRole('dialog', { name: 'Review launch' })).toBeVisible();
-  await expect(desktop.getByText('Ready to ship', { exact: true })).toBeVisible();
+  await expect(desktop.locator('article[aria-current="true"]')).toContainText('Ready to ship');
+  await expect(desktop.locator('article[aria-current="true"]')).toBeFocused();
+  await button(desktop, 'Load earlier comments').click();
+  await expect(desktop.getByRole('article')).toHaveCount(31);
+  await button(desktop, 'Load earlier comments').click();
+  await expect(desktop.getByRole('article')).toHaveCount(32);
+  await expect(button(desktop, 'Load earlier comments')).toHaveCount(0);
   await desktop.keyboard.press('Escape');
   await expect(bell(desktop)).toHaveAccessibleName('Notifications, 0 unread');
   await bell(desktop).click();

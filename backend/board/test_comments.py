@@ -212,3 +212,11 @@ class CommentApiTests(TestCase):
         last = self.read(f"?after={first['next_after']}").json()
         self.assertEqual([row["text"] for row in last["results"]], ["30", "31"])
         self.assertIsNone(last["next_after"])
+        cursor = last["results"][-1]["id"]
+        previous = self.read(f"?before={cursor}").json()
+        self.assertEqual([row["text"] for row in previous["results"]], [str(i) for i in range(1, 31)])
+        oldest = self.read(f"?before={previous['previous_before']}").json()
+        self.assertEqual([row["text"] for row in oldest["results"]], ["0"])
+        self.assertIsNone(oldest["previous_before"])
+        self.assertEqual(self.read("?before=1&after=2").status_code, 400)
+        self.assertEqual(self.read("?before=-1").status_code, 400)

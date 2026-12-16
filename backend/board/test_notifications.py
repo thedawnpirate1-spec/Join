@@ -52,7 +52,8 @@ class NotificationTests(TestCase):
         for tab in (self.tab, other):
             result = tab.post(url)
             self.assertEqual(result.status_code, 200)
-            self.assertEqual(result.json(), {"team": str(self.team.pk), "board": None, "task": str(self.task.pk)})
+            self.assertEqual(result.json(), {"team": str(self.team.pk), "board": None, "task": str(self.task.pk),
+                                             "comment": item.comment_id})
         self.assertEqual(self.tab.get(self.inbox).json()["unread"], 0)
         self.assertTrue(other.get(self.inbox).json()["results"][0]["read"])
         self.payload["text"] = "Ready"

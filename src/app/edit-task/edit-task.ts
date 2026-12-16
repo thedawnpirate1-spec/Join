@@ -47,6 +47,7 @@ export class EditTask implements OnInit {
   private contactService = inject(ContactService);
   private changeDetectorRef = inject(ChangeDetectorRef);
 
+  @Input() commentId: number | null = null;
   @Input({ required: true }) taskId!: string;
 
   @Output() close = new EventEmitter<void>();

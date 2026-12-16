@@ -179,15 +179,30 @@ class Tasks(BoardView):
             prefetch_related_objects([comment], mentions)
             return Response(self.get_serializer(comment).data, status=status, headers={"Cache-Control": "no-store"})
 
-        after = serializers.IntegerField(min_value=0, max_value=2**63 - 1).run_validation(
-            request.query_params.get("after", "0")
+        backwards = "before" in request.query_params
+        if backwards and "after" in request.query_params:
+            raise serializers.ValidationError("Choose one comment cursor.")
+        cursor = serializers.IntegerField(min_value=1 if backwards else 0, max_value=2**63 - 1).run_validation(
+            request.query_params.get("before" if backwards else "after", "0")
         )
         size = 30
-        rows = list(task.comments.select_related("author").filter(pk__gt=after).order_by("pk")[:size + 1])
+        comments = task.comments.select_related("author")
+        if backwards:
+            query = comments.filter(pk__lt=cursor).order_by("-pk")
+        else:
+            query = comments.filter(pk__gt=cursor).order_by("pk")
+        rows = list(query[:size + 1])
+        more = len(rows) > size
+        rows = rows[:size]
+        if backwards:
+            rows.reverse()
         prefetch_related_objects(rows, mentions)
+        # A notification can start the forward page in the middle of a thread.
+        earlier = more if backwards else cursor > 0 and comments.filter(pk__lte=cursor).exists()
         return Response({
-            "results": self.get_serializer(rows[:size], many=True).data,
-            "next_after": rows[size - 1].pk if len(rows) > size else None,
+            "results": self.get_serializer(rows, many=True).data,
+            "next_after": rows[-1].pk if more and not backwards else None,
+            "previous_before": rows[0].pk if rows and earlier else None,
         }, headers={"Cache-Control": "no-store"})
 
     def perform_update(self, serializer):

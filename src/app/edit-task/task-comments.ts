@@ -1,5 +1,14 @@
 import { DatePipe } from '@angular/common';
-import { Component, computed, effect, input, untracked } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  afterRenderEffect,
+  computed,
+  effect,
+  inject,
+  input,
+  untracked,
+} from '@angular/core';
 import { CommentThread } from '../core/services/comment-thread';
 import { activeTeam, readOnly, unavailable } from '../core/services/workspace';
 
@@ -10,11 +19,13 @@ import { activeTeam, readOnly, unavailable } from '../core/services/workspace';
   styleUrl: './task-comments.scss',
 })
 export class TaskComments {
+  readonly commentId = input<number | null>(null);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly taskId = input.required<string>();
   readonly readOnly = readOnly;
   // The thread constructor also reads the active board signal, so a switch replaces all state.
   readonly thread = computed(() =>
-    activeTeam() && !unavailable() ? new CommentThread(this.taskId()) : null,
+    activeTeam() && !unavailable() ? new CommentThread(this.taskId(), this.commentId()) : null,
   );
 
   closePicker(event: Event, thread: CommentThread, editor: HTMLTextAreaElement) {
@@ -25,6 +36,17 @@ export class TaskComments {
   }
 
   constructor() {
+    let focused: CommentThread | null = null;
+    afterRenderEffect(() => {
+      const discussion = this.thread();
+      if (!discussion?.loaded() || !this.commentId() || focused === discussion) return;
+      focused = discussion;
+      const article = this.host.nativeElement.querySelector<HTMLElement>(
+        'article[aria-current="true"]',
+      );
+      article?.focus({ preventScroll: true });
+      article?.scrollIntoView({ block: 'start' });
+    });
     effect(() => {
       const current = this.thread();
       if (current) untracked(() => void current.load());

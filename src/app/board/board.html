@@ -225,6 +225,7 @@
   @if (selectedTaskId) {
     <app-edit-task
       [taskId]="selectedTaskId"
+      [commentId]="commentId"
       (close)="closeTaskDialog()"
       (changed)="loadTasks()"
     ></app-edit-task>

@@ -92,6 +92,6 @@ class ReadNotificationView(APIView):
             item.save(update_fields=["read"])
         task = item.comment.task
         return Response({
-            "team": item.recipient.team_id, "task": task.pk,
+            "team": item.recipient.team_id, "task": task.pk, "comment": item.comment_id,
             "board": task.workspace.removeprefix("board:") if task.workspace.startswith("board:") else None,
         }, headers={"Cache-Control": "no-store"})

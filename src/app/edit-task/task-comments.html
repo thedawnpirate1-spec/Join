@@ -1,8 +1,21 @@
 @if (thread(); as discussion) {
   <section tabindex="0" aria-labelledby="discussion-heading">
     <h3 id="discussion-heading">Comments</h3>
+    @if (discussion.before() && !discussion.blocked()) {
+      <button
+        type="button"
+        class="secondary"
+        [disabled]="!!discussion.busy()"
+        (click)="discussion.load(true)"
+      >
+        Load earlier comments
+      </button>
+    }
     @for (row of discussion.rows(); track row.id) {
-      <article>
+      <article
+        [attr.aria-current]="row.id === commentId() ? 'true' : null"
+        [attr.tabindex]="row.id === commentId() ? -1 : null"
+      >
         <header>
           <strong>{{ row.author }}</strong>
           <time [attr.datetime]="row.created_at">{{ row.created_at | date: 'medium' }}</time>

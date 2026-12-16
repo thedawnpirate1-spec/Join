@@ -22,6 +22,7 @@ interface Destination {
   team: string;
   board: string | null;
   task: string;
+  comment: number;
 }
 
 @Component({
@@ -128,6 +129,7 @@ export class Inbox implements OnInit, OnDestroy {
         // Reload to drop the previous workspace caches and recheck the session and route guard.
         const url = new URL('board', document.baseURI);
         url.searchParams.set('task', target.task);
+        url.searchParams.set('comment', String(target.comment));
         location.assign(url);
         return;
       }

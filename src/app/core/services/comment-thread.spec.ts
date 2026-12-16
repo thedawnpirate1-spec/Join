@@ -46,6 +46,35 @@ it('loads one page at a time and merges a new post without duplicates or gaps', 
   expect(thread.more()).toBe(false);
 });
 
+it('keeps both directions independent when opening a mention', async () => {
+  const thread = new CommentThread('a', 8);
+  request
+    .mockResolvedValueOnce(
+      Response.json({ results: [{ ...row, id: 8 }], previous_before: 8, next_after: 8 }),
+    )
+    .mockResolvedValueOnce(page())
+    .mockResolvedValueOnce(page([{ ...row, id: 10 }]));
+  await thread.load();
+  await thread.load(true);
+  await thread.load();
+  expect(request.mock.calls.map(([url]) => String(url).split('?')[1])).toEqual([
+    'after=7',
+    'before=8',
+    'after=8',
+  ]);
+  expect(thread.rows().map((r) => r.id)).toEqual([1, 8, 10]);
+  expect(thread.before()).toBeNull();
+  expect(thread.more()).toBe(false);
+});
+
+it('falls back to the first page when a target is missing', async () => {
+  const thread = new CommentThread('a', 8);
+  request.mockResolvedValueOnce(page([])).mockResolvedValueOnce(page());
+  await thread.load();
+  expect(thread.error()).toContain('Comment unavailable');
+  expect(thread.rows()).toEqual([row]);
+});
+
 it('retains the draft and allows retry after a transient error', async () => {
   const thread = new CommentThread('a');
   request
