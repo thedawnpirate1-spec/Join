@@ -2,12 +2,13 @@ import { Component, HostListener, signal, OnInit, inject } from '@angular/core';
 import { Router, RouterLink, NavigationEnd } from '@angular/router';
 import { filter } from 'rxjs/operators';
 import { activeName, readOnly, boardLabel } from '../core/services/workspace';
+import { Inbox } from './inbox';
 import { AuthService } from '../core/services/auth-service';
 
 /** Component representing the application header. */
 @Component({
   selector: 'app-header',
-  imports: [RouterLink],
+  imports: [RouterLink, Inbox],
   templateUrl: './header.html',
   styleUrl: './header.scss',
 })

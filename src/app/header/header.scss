@@ -202,3 +202,12 @@
     max-width: 45vw;
   }
 }
+@media (max-width: 500px) {
+  .header-right {
+    gap: 6px;
+  }
+  .workspace {
+    max-width: calc(100vw - 200px);
+    padding: 6px;
+  }
+}

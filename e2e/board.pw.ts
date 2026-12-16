@@ -543,3 +543,118 @@ test('private and team projects keep data and tab selections separate', async ({
   await expect(page.getByText('Studio task')).toBeVisible();
   await other.close();
 });
+
+test('mention inbox syncs tabs and opens the project task on mobile and desktop', async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(90000);
+  const recipient = await browser.newContext({
+    hasTouch: true,
+    viewport: { width: 320, height: 740 },
+  });
+  const mobile = await recipient.newPage();
+  const password = 'Test-Inbox-123!';
+  const owner = 'sender-' + Date.now() + '@example.com';
+  const reader = 'recipient-' + Date.now() + '@example.com';
+  await register(page, owner, password);
+  await register(mobile, reader, password);
+  await login(page, owner, password);
+  await login(mobile, reader, password);
+  const button = (p: Page, name: string) => p.getByRole('button', { name, exact: true });
+  const spaces = (p: Page) => p.getByRole('link', { name: 'Workspaces' });
+  const bell = (p: Page) => p.getByRole('button', { name: /^Notifications/ });
+  await spaces(page).click();
+  await page.getByLabel('Team name').fill('Inbox team');
+  await button(page, 'Create team').click();
+  await page.getByLabel('Invite by email').fill(reader);
+  await button(page, 'Send invitation').click();
+  await expect(page.getByText(/Invitation sent/)).toBeVisible();
+  const mail = await mobile.request.get('/test-inbox/', { params: { email: reader } });
+  await mobile.goto((await mail.json()).url);
+  await button(mobile, 'Join team').click();
+  await expect(mobile).toHaveURL(/\/summary$/);
+  await spaces(mobile).click();
+  await button(mobile, 'Open private board').click();
+  await expect(mobile).toHaveURL(/\/summary$/);
+  await page.reload();
+  await button(page, 'Team projects').click();
+  await page.getByLabel('Project name', { exact: true }).fill('Release');
+  await button(page, 'Create project').click();
+  await button(page, 'Add board').click();
+  await page.getByLabel('Board name', { exact: true }).fill('Launch');
+  await button(page, 'Create board').click();
+  await button(page, 'Open board').click();
+  await saveTask(page, 'Review launch');
+  await button(page, 'Review launch').click();
+
+  const send = async (p: Page, text: string) => {
+    const dialog = p.getByRole('dialog');
+    await dialog.getByLabel('Add a comment').fill(text);
+    await button(p, '@ Mention').click();
+    await dialog.getByRole('group', { name: 'Team members' }).getByRole('button').click();
+    await button(p, 'Post comment').click();
+    await expect(dialog.getByText(text, { exact: true })).toHaveCount(1);
+  };
+  await expect(page.getByLabel('Add a comment')).toBeVisible();
+  // Lose the first response after Django has committed, then retry from the same draft.
+  await page.route(
+    '**/comments/',
+    async (route) => {
+      const result = await route.fetch();
+      expect(result.status()).toBe(201);
+      await route.fulfill({ status: 503, body: '{}' });
+    },
+    { times: 1 },
+  );
+  const firstSend = page.getByRole('dialog');
+  await firstSend.getByLabel('Add a comment').fill('Please review');
+  await button(page, '@ Mention').click();
+  await firstSend.getByRole('group', { name: 'Team members' }).getByRole('button').click();
+  await button(page, 'Post comment').click();
+  await expect(firstSend.getByRole('alert')).toContainText('Could not confirm');
+  await button(page, 'Post comment').click();
+  await expect(firstSend.getByText('Please review', { exact: true })).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(bell(page)).toHaveAccessibleName('Notifications, 0 unread');
+  const second = await mobile.context().newPage();
+  await second.goto('/join/summary');
+  await expect(bell(second)).toHaveAccessibleName('Notifications, 1 unread');
+  await bell(mobile).tap();
+  const inbox = mobile.getByRole('dialog', { name: 'Notifications' });
+  await expect(inbox.getByText('Review launch')).toHaveCount(1);
+  expect(await inbox.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await button(mobile, 'Mark as read').tap();
+  await expect(bell(second)).toHaveAccessibleName('Notifications, 0 unread');
+  await button(mobile, 'Open task').tap();
+  await expect(spaces(mobile)).toContainText('Release / Launch');
+  await expect(mobile.getByRole('dialog', { name: 'Review launch' })).toBeVisible();
+  await expect(mobile.getByText('Please review', { exact: true })).toHaveCount(1);
+  await send(mobile, 'Ready to ship');
+  const desktop = await page.context().newPage();
+  await desktop.goto('/join/summary');
+  await expect(spaces(desktop)).toContainText('Private board');
+  await expect(bell(desktop)).toHaveAccessibleName('Notifications, 1 unread');
+  await bell(desktop).click();
+  await button(desktop, 'Open task').click();
+  await expect(spaces(desktop)).toContainText('Release / Launch');
+  await expect(desktop.getByRole('dialog', { name: 'Review launch' })).toBeVisible();
+  await expect(desktop.getByText('Ready to ship', { exact: true })).toBeVisible();
+  await desktop.keyboard.press('Escape');
+  await expect(bell(desktop)).toHaveAccessibleName('Notifications, 0 unread');
+  await bell(desktop).click();
+  const staleInbox = desktop.getByRole('dialog', { name: 'Notifications' });
+  await expect(staleInbox.getByText('Review launch')).toBeVisible();
+  await button(mobile, 'Delete').tap();
+  await expect(mobile.getByRole('dialog')).toHaveCount(0);
+  await button(desktop, 'Open task').click();
+  await expect(staleInbox.getByRole('alert')).toContainText('Could not access');
+  await expect(staleInbox.getByText('Review launch')).toHaveCount(0);
+  await button(desktop, 'Refresh').click();
+  await expect(staleInbox.getByText('No mentions yet.')).toBeVisible();
+  await desktop.keyboard.press('Escape');
+  await expect(bell(desktop)).toBeFocused();
+  await desktop.close();
+  await second.close();
+  await mobile.context().close();
+});

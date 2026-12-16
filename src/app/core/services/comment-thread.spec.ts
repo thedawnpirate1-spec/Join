@@ -36,7 +36,10 @@ it('loads one page at a time and merges a new post without duplicates or gaps', 
   await Promise.all([thread.post(), thread.post()]);
   expect(thread.draft()).toBe('');
   expect(request).toHaveBeenCalledTimes(2);
-  expect(request.mock.calls[1][1]?.body).toBe('{"text":"Done"}');
+  expect(JSON.parse(String(request.mock.calls[1][1]?.body))).toEqual({
+    text: 'Done',
+    request_id: expect.any(String),
+  });
   await thread.load();
   expect(request.mock.calls[2][0]).toBe('/api/join/tasks/a/comments/?after=1');
   expect(thread.rows().map((item) => item.id)).toEqual([1, 2, 3]);
@@ -102,6 +105,24 @@ it('blocks blank input and viewer posts', async () => {
   expect(request).toHaveBeenCalledTimes(1);
 });
 
+it('uses a fresh request ID for edited drafts and intentional repeat posts', async () => {
+  const thread = new CommentThread('a');
+  request
+    .mockResolvedValueOnce(page())
+    .mockResolvedValueOnce(new Response(null, { status: 503 }))
+    .mockResolvedValueOnce(Response.json({ ...row, id: 2 }))
+    .mockResolvedValueOnce(Response.json({ ...row, id: 3 }));
+  await thread.load();
+  for (const text of ['Draft', 'Ready', 'Ready']) {
+    thread.draft.set(text);
+    await thread.post();
+  }
+  const ids = request.mock.calls
+    .slice(1)
+    .map((call) => JSON.parse(String(call[1]?.body)).request_id);
+  expect(new Set(ids).size).toBe(3);
+});
+
 const sameName = (id: number) => ({ id, name: 'Sam', role: 'member', self: false });
 const roster = () =>
   Response.json([
@@ -132,6 +153,7 @@ it('selects by membership even with duplicate names and clears a stale choice on
   expect(JSON.parse(String(request.mock.calls[2][1]?.body))).toEqual({
     text: 'Review',
     mention_ids: [4],
+    request_id: expect.any(String),
   });
   expect(thread.error()).toContain('Select mentions again');
   expect(thread.draft()).toBe('Review');
@@ -174,4 +196,5 @@ it('keeps mention IDs across transient failures and clears them after a confirme
   await thread.post();
   expect(thread.selected()).toEqual([]);
   expect(thread.rows()[1].mentions[0].id).toBe(3);
+  expect(request.mock.calls[2][1]?.body).toBe(request.mock.calls[3][1]?.body);
 });

@@ -1,0 +1,114 @@
+:host {
+  display: flex;
+}
+button {
+  background: white;
+  border: 1px solid #becbd6;
+  color: var(--color-primary);
+  font: inherit;
+  font-weight: 600;
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  cursor: pointer;
+}
+button:hover {
+  background: #e8f4fa;
+}
+button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+button:focus-visible {
+  outline: 3px solid #0879aa;
+  outline-offset: 2px;
+}
+.bell {
+  position: relative;
+  border: none;
+  width: 44px;
+  padding: 9px;
+  display: grid;
+  place-items: center;
+}
+svg {
+  width: 24px;
+}
+.badge {
+  position: absolute;
+  right: 0;
+  top: 0;
+  color: white;
+  background: #075b83;
+  min-width: 19px;
+  padding: 3px;
+  border-radius: 16px;
+  font-size: 11px;
+}
+dialog {
+  margin: auto;
+  color: var(--color-primary);
+  width: min(440px, calc(100vw - 24px));
+  max-height: 80dvh;
+  border: none;
+  padding: 0 16px 16px;
+  border-radius: 20px;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+  scroll-padding-top: 80px;
+}
+dialog::backdrop {
+  background: #09193166;
+}
+header,
+.buttons {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+header {
+  position: sticky;
+  top: 0;
+  background: white;
+  padding: 12px 0;
+  justify-content: space-between;
+}
+header button {
+  font-size: 22px;
+  border: none;
+}
+h2 {
+  font-size: 22px;
+}
+article {
+  border-radius: 12px;
+  margin: 12px 0;
+  padding: 14px;
+  background: var(--color-background);
+}
+.unread {
+  box-shadow: inset 4px 0 #0879aa;
+  background: #edf7fc;
+}
+small {
+  color: #46576e;
+}
+p {
+  margin: 8px 0;
+  line-height: 1.4;
+}
+h3 {
+  font-size: 17px;
+  margin-bottom: 12px;
+}
+.primary {
+  background: var(--color-primary);
+  color: white;
+}
+.primary:hover {
+  background: var(--color-button-hover);
+}
+.buttons {
+  font-size: 14px;
+}

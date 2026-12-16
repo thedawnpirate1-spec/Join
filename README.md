@@ -45,6 +45,10 @@ Optionally include `mention_ids` with up to 100 positive membership IDs from the
 
 A successful post returns HTTP 201 with `id`, `text`, `author` (display name), `created_at` and `mentions` (membership ID and current display name). Leaving the team removes the corresponding mention links. Rejoining does not restore them. GET returns up to 30 entries in `results`, oldest ID first. Pass `next_after` as `?after=...` until it is null. Deleting the task or team removes comments. Deleting an account replaces its author attribution with "Deleted user" while preserving the original text.
 
+## Notifications
+
+Open the bell in the header to see mentions across your teams. **Mark as read** keeps you on the current board. **Open task** marks the item read and switches this tab to the destination board. Save any edits first. The list refreshes when opened, on window focus and once a minute while visible. Read changes refresh other open tabs in browsers supporting BroadcastChannel. No email is sent.
+
 ## Notification API
 
 A comment POST can include a UUID `request_id`. Reuse it for retries of the same text and mentions on that task. The first request returns 201 and a matching retry returns 200 with the same comment. Each selected membership receives one notification in the comment transaction.

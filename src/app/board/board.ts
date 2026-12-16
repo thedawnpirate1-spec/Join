@@ -8,7 +8,7 @@ import {
 } from '@angular/cdk/drag-drop';
 import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { ToastService } from '../core/services/toast.service';
 import { TaskService } from '../core/services/task.service';
 import { Task, TaskStatus } from '../core/models/task.model';
@@ -29,6 +29,7 @@ export class Board implements OnInit {
   private toast = inject(ToastService);
   savingOrder = false;
   private router = inject(Router);
+  private route = inject(ActivatedRoute);
   private changeDetectorRef = inject(ChangeDetectorRef);
 
   searchTerm = '';
@@ -43,17 +44,27 @@ export class Board implements OnInit {
   doneTasks: Task[] = [];
 
   ngOnInit() {
-    this.loadTasks();
+    void this.loadTasks(this.route.snapshot.queryParamMap.get('task'));
   }
 
   /** Loads all tasks and re-groups the columns whenever a background revalidation refreshes them. */
-  async loadTasks() {
+  async loadTasks(destination: string | null = null) {
     try {
       const tasks = await this.taskService.getTasks((freshTasks) => {
         this.groupTasksByStatus(freshTasks);
         this.changeDetectorRef.detectChanges();
-      });
+      }, !!destination);
       this.groupTasksByStatus(tasks);
+      if (destination) {
+        void this.router.navigate([], {
+          relativeTo: this.route,
+          replaceUrl: true,
+          queryParams: {},
+        });
+        const task = tasks.find((item) => item.id === destination);
+        if (task) this.selectedTaskId = task.id;
+        else this.toast.showError('This task is no longer available.');
+      }
       this.changeDetectorRef.detectChanges();
     } catch (e) {
       this.toast.showError('Could not load tasks. Please reload the board.');

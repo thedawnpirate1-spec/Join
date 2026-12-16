@@ -27,6 +27,7 @@ export class CommentThread {
   private readonly team = activeTeam();
   private readonly board = activeBoard();
   private readonly path: string;
+  private retry?: { payload: string; id: string };
   private after: number | null = null;
   readonly rows = signal<TaskComment[]>([]);
   readonly draft = signal('');
@@ -138,10 +139,11 @@ export class CommentThread {
     const draft = this.draft();
     try {
       const ids = this.selected().map((p) => p.id);
-      const row = await api<TaskComment>(this.path, 'POST', {
-        text: draft.trim(),
-        ...(ids.length ? { mention_ids: ids } : {}),
-      });
+      const body = { text: draft.trim(), ...(ids.length ? { mention_ids: ids } : {}) };
+      const payload = JSON.stringify(body);
+      if (this.retry?.payload !== payload) this.retry = { payload, id: crypto.randomUUID() };
+      const row = await api<TaskComment>(this.path, 'POST', { ...body, request_id: this.retry.id });
+      this.retry = undefined;
       if (!this.current()) return;
       this.merge([row]);
       this.selected.set([]);
