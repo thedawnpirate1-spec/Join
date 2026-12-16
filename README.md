@@ -27,13 +27,13 @@ Personal projects belong to the account. Team owners and admins can create, rena
 
 The API uses the optional `X-Join-Board` header for board data and checks the selected workspace on each request. An invalid, archived or unrelated board is denied. Omitting the header selects the existing default board. Refresh open tabs after another person makes changes.
 
-Run Django migrations through 0010 before starting this version. Existing teams keep their previous owner and all other participants start as Members. The Sprint 1 CGI demo upgrade alone does not install team tables.
+Run Django migrations through 0011 before starting this version. Existing teams keep their previous owner and all other participants start as Members. The Sprint 1 CGI demo upgrade alone does not install team tables.
 
 ## Task discussions
 
 Open a team task on the board to read comments. Use **Load more comments** for longer discussions. To reply, type in **Add a comment**, then press Tab and Enter or select **Post comment**. Viewers can read only. Reopen the task to see new replies from others.
 
-Choose **@ Mention** to tag someone from the current team. Use Tab and Enter to select a person or Escape to cancel. Compare the role and membership number when names match. Select a tag to remove it before posting. If a teammate leaves before you post, review the draft and select mentions again. Mentions appear on the comment. No notifications are sent.
+Choose **@ Mention** to tag someone from the current team. Use Tab and Enter to select a person or Escape to cancel. Compare the role and membership number when names match. Select a tag to remove it before posting. If a teammate leaves before you post, review the draft and select mentions again. Mentions appear on the comment. New mentions create in-app notifications for the selected teammates. Earlier mentions are preserved without sending historical notifications.
 
 Drafts stay in the open discussion after a failed post. Copy any unsent text before closing the dialog, editing the task or switching boards. If the connection drops during submission, check for your comment before sending it again.
 
@@ -44,6 +44,12 @@ Use `GET` or `POST /api/join/tasks/{id}/comments/` with `X-Join-Team` and, for a
 Optionally include `mention_ids` with up to 100 positive membership IDs from the selected team's `people` list. The server verifies all IDs during the write. A missing or unrelated membership returns HTTP 409 without saving the comment. Duplicates and self references are omitted. Plain text alone never selects anyone.
 
 A successful post returns HTTP 201 with `id`, `text`, `author` (display name), `created_at` and `mentions` (membership ID and current display name). Leaving the team removes the corresponding mention links. Rejoining does not restore them. GET returns up to 30 entries in `results`, oldest ID first. Pass `next_after` as `?after=...` until it is null. Deleting the task or team removes comments. Deleting an account replaces its author attribution with "Deleted user" while preserving the original text.
+
+## Notification API
+
+A comment POST can include a UUID `request_id`. Reuse it for retries of the same text and mentions on that task. The first request returns 201 and a matching retry returns 200 with the same comment. Each selected membership receives one notification in the comment transaction.
+
+`GET /api/join/notifications/` returns the signed-in recipient's unread count and up to 20 visible items, newest first. Pass `next_before` as `?before=...` for older entries. `POST /api/join/notifications/{id}/read/` checks access again, marks that item read and returns its team, board and task IDs. Both operations exclude archived boards and projects. Task deletion or departure removes the linked notifications. Rejoining starts with a new membership.
 
 ## Existing installations
 

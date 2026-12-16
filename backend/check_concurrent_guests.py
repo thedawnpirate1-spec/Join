@@ -64,17 +64,17 @@ def check_comment_race(team_id, board_id, task, users):
     """Post to one upgraded project task from two independent sessions."""
     barrier = Barrier(2, timeout=10)
 
-    def post(user):
+    def post(user, extra=None):
         try:
             client = Client()
             client.force_login(user)
             barrier.wait()
             response = client.post(
-                f"/api/join/tasks/{task.pk}/comments/", {"text": user.username},
+                f"/api/join/tasks/{task.pk}/comments/", {"text": user.username, **(extra or {})},
                 content_type="application/json", HTTP_X_JOIN_TEAM=str(team_id),
                 HTTP_X_JOIN_BOARD=str(board_id),
             )
-            if response.status_code != 201:
+            if response.status_code not in ((200, 201) if extra else (201,)):
                 raise AssertionError(f"Comment failed: {response.status_code}")
             return response.json()["id"]
         finally:
@@ -88,6 +88,17 @@ def check_comment_race(team_id, board_id, task, users):
     if rows != sorted(expected) or task.version != 3:
         raise AssertionError("Concurrent posts lost a comment, changed its author or edited the task")
     print("Both concurrent posts survived with the correct authors and unchanged task version.")
+
+    from uuid import uuid4
+    from board.models import Membership, Notification
+    target = Membership.objects.get(team_id=team_id, user=users[1])
+    payload = {"request_id": str(uuid4()), "mention_ids": [target.pk]}
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first, retry = pool.map(post, [users[0]] * 2, [payload] * 2)
+    if first != retry or task.comments.count() != 3:
+        raise AssertionError("Simultaneous retries must return the same new comment")
+    Notification.objects.get(comment_id=first, recipient=target)
+    print("Two concurrent retries produced one comment and one delivery.")
 
 
 def main():
@@ -155,11 +166,22 @@ def main():
         if comments.exists():
             raise AssertionError("Unexpected comments after upgrading from 0008")
         saved = comments.create(task_id=expected[-1][1], author_id=users[0].pk, text="@Ada")
+        previous = "0010_comment_mentions"
+        call_command("migrate", "board", previous, interactive=False, verbosity=0)
+        apps = MigrationExecutor(connections["default"]).loader.project_state([("board", previous)]).apps
+        old = apps.get_model("board", "Comment").objects.create(
+            task_id=saved.task_id, author_id=users[0].pk, text="Before inbox")
+        recipient = apps.get_model("board", "Membership").objects.get(team_id=team.pk, user_id=users[1].pk)
+        old.mentions.add(recipient)
         call_command("migrate", interactive=False, verbosity=0)
         require_current_schema()
+        from board.models import Notification
+        if Notification.objects.exists():
+            raise AssertionError("Upgrade delivered a historical mention")
         from board.models import Board, Comment
         Board.objects.get(pk=board.pk, project__workspace=f"team:{team.pk}", project_id=project.pk)
         upgraded = Task.objects.get(pk=original.pk, workspace=f"board:{board.pk}", title="Existing", version=3)
+        Comment.objects.get(pk=old.pk, mentions=recipient.pk, text="Before inbox")
         retained = Comment.objects.get(pk=saved.pk, task_id=saved.task_id, author_id=users[0].pk, text="@Ada")
         if retained.mentions.exists():
             raise AssertionError("Existing text generated mentions during upgrade")

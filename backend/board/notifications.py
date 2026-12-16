@@ -1,0 +1,76 @@
+"""In-app mention delivery is tied to one membership, including for viewers."""
+from django.db import transaction
+from django.db.models import Q
+from rest_framework import serializers
+from rest_framework.exceptions import NotFound
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from .models import Board, Membership, Notification
+from .workspaces import board_key
+
+
+def visible_notifications(user):
+    """Match the recipient and the task workspace together, even for multi-team users."""
+    teams = {f"team:{team_id}": pk for pk, team_id in
+             Membership.objects.filter(user=user).values_list("pk", "team_id")}
+    keys = {pk: [key] for key, pk in teams.items()}
+    active = Board.objects.filter(project__workspace__in=teams.keys(), project__archived=False, archived=False)
+    for board_id, workspace in active.values_list("pk", "project__workspace"):
+        keys[teams[workspace]].append(board_key(board_id))
+
+    allowed = Q(pk__in=[])
+    for recipient, workspaces in keys.items():
+        allowed |= Q(recipient_id=recipient, comment__task__workspace__in=workspaces)
+    return Notification.objects.filter(allowed, recipient__user=user).select_related(
+        "recipient__team", "comment__task", "comment__author"
+    )
+
+
+def describe(item):
+    comment = item.comment
+    return {
+        "id": item.pk, "read": item.read, "team_name": item.recipient.team.name,
+        "title": comment.task.title, "created_at": comment.created_at,
+        "author": (comment.author.first_name or "Team member") if comment.author_id else "Deleted user",
+    }
+
+
+class InboxView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    @transaction.atomic
+    def get(self, request):
+        visible = visible_notifications(request.user)
+        unread = visible.filter(read=False).count()
+        if "before" in request.query_params:
+            before = serializers.IntegerField(min_value=1, max_value=2**63 - 1).run_validation(
+                request.query_params["before"]
+            )
+            visible = visible.filter(pk__lt=before)
+        rows = list(visible.order_by("-pk")[:21])
+        return Response({
+            "unread": unread, "results": [describe(item) for item in rows[:20]],
+            "next_before": rows[19].pk if len(rows) > 20 else None,
+        }, headers={"Cache-Control": "no-store"})
+
+
+class ReadNotificationView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    @transaction.atomic
+    def post(self, request, pk):
+        if pk >= 2**63:
+            raise NotFound()
+        item = visible_notifications(request.user).filter(pk=pk).first()
+        if not item:
+            raise NotFound()
+        if not item.read:
+            item.read = True
+            item.save(update_fields=["read"])
+        task = item.comment.task
+        return Response({
+            "team": item.recipient.team_id, "task": task.pk,
+            "board": task.workspace.removeprefix("board:") if task.workspace.startswith("board:") else None,
+        }, headers={"Cache-Control": "no-store"})

@@ -7,7 +7,7 @@ from rest_framework.decorators import action
 from rest_framework.exceptions import APIException, PermissionDenied
 from rest_framework.response import Response
 
-from .models import Comment, Contact, Membership, Task, Subtask
+from .models import Comment, Contact, Membership, Notification, Task, Subtask
 from .workspaces import current_board
 
 
@@ -107,6 +107,7 @@ class StaleMention(APIException):
 class CommentSerializer(serializers.ModelSerializer):
     author = serializers.SerializerMethodField()
     mentions = serializers.SerializerMethodField()
+    request_id = serializers.UUIDField(write_only=True, required=False)
     mention_ids = serializers.ListField(source="mentions", required=False, write_only=True, max_length=100)
 
     def validate_mention_ids(self, ids):
@@ -126,7 +127,7 @@ class CommentSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Comment
-        fields = ["id", "text", "author", "created_at", "mentions", "mention_ids"]
+        fields = ["id", "text", "author", "created_at", "mentions", "mention_ids", "request_id"]
 
     def get_author(self, comment):
         if comment.author_id is None:
@@ -134,9 +135,27 @@ class CommentSerializer(serializers.ModelSerializer):
         return comment.author.first_name or "Team member"
 
     def to_internal_value(self, data):
-        if not isinstance(data, dict) or set(data) - {"text", "mention_ids"} or not isinstance(data.get("text"), str):
-            raise serializers.ValidationError({"text": "Supply text and optional membership IDs."})
+        if not isinstance(data, dict) or set(data) - {"text", "mention_ids", "request_id"} or not isinstance(data.get("text"), str):
+            raise serializers.ValidationError({"text": "Supply text and optional membership IDs or request ID."})
         return super().to_internal_value(data)
+
+
+def deliver_comment(form, task, user):
+    """BoardView serializes retries and delivery in the same SQLite write transaction."""
+    data = form.validated_data
+    recipients = data.get("mentions", [])
+    if request_id := data.get("request_id"):
+        previous = task.comments.filter(author=user, request_id=request_id).first()
+        if previous:
+            ids = set(previous.mentions.values_list("pk", flat=True))
+            if previous.text != data["text"] or ids != {member.pk for member in recipients}:
+                raise serializers.ValidationError("Request ID already used for a different comment.")
+            return previous, 200
+    comment = form.save(task=task, author=user)
+    Notification.objects.bulk_create([
+        Notification(comment=comment, recipient=member) for member in recipients
+    ])
+    return comment, 201
 
 
 class Tasks(BoardView):
@@ -156,9 +175,9 @@ class Tasks(BoardView):
         if request.method == "POST":
             form = self.get_serializer(data=request.data)
             form.is_valid(raise_exception=True)
-            comment = form.save(task=task, author=request.user)
+            comment, status = deliver_comment(form, task, request.user)
             prefetch_related_objects([comment], mentions)
-            return Response(form.data, status=201, headers={"Cache-Control": "no-store"})
+            return Response(self.get_serializer(comment).data, status=status, headers={"Cache-Control": "no-store"})
 
         after = serializers.IntegerField(min_value=0, max_value=2**63 - 1).run_validation(
             request.query_params.get("after", "0")

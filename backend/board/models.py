@@ -39,6 +39,7 @@ class Task(BoardRow):
 class Comment(models.Model):
     task = models.ForeignKey(Task, on_delete=models.CASCADE, related_name="comments")
     author = models.ForeignKey("auth.User", null=True, on_delete=models.SET_NULL)
+    request_id = models.UUIDField(null=True, editable=False)
     mentions = models.ManyToManyField("Membership", blank=True)
     text = models.CharField(max_length=2000)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -46,6 +47,20 @@ class Comment(models.Model):
     class Meta:
         ordering = ["id"]
         indexes = [models.Index(fields=["task", "id"])]
+        constraints = [
+            models.UniqueConstraint(fields=["author", "task", "request_id"], name="one_comment_request"),
+        ]
+
+
+class Notification(models.Model):
+    comment = models.ForeignKey(Comment, on_delete=models.CASCADE)
+    recipient = models.ForeignKey("Membership", on_delete=models.CASCADE)
+    read = models.BooleanField(default=False)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["recipient", "comment"], name="one_mention_delivery"),
+        ]
 
 
 class Subtask(BoardRow):
