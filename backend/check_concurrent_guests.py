@@ -148,13 +148,21 @@ def main():
         board = apps.get_model("board", "Board").objects.create(project=project, name="Original")
         original = apps.get_model("board", "Task").objects.create(
             workspace=f"board:{board.pk}", title="Existing", priority="low", version=3)
+        previous = "0009_task_comments"
+        call_command("migrate", "board", previous, interactive=False, verbosity=0)
+        apps = MigrationExecutor(connections["default"]).loader.project_state([("board", previous)]).apps
+        comments = apps.get_model("board", "Comment").objects
+        if comments.exists():
+            raise AssertionError("Unexpected comments after upgrading from 0008")
+        saved = comments.create(task_id=expected[-1][1], author_id=users[0].pk, text="@Ada")
         call_command("migrate", interactive=False, verbosity=0)
         require_current_schema()
         from board.models import Board, Comment
         Board.objects.get(pk=board.pk, project__workspace=f"team:{team.pk}", project_id=project.pk)
         upgraded = Task.objects.get(pk=original.pk, workspace=f"board:{board.pk}", title="Existing", version=3)
-        if Comment.objects.exists():
-            raise AssertionError("Unexpected comments after upgrading from 0008")
+        retained = Comment.objects.get(pk=saved.pk, task_id=saved.task_id, author_id=users[0].pk, text="@Ada")
+        if retained.mentions.exists():
+            raise AssertionError("Existing text generated mentions during upgrade")
         from board.models import Subtask
         for key, task_id, contact_id, child_id in expected:
             task = Task.objects.get(pk=task_id, workspace=key, title="Original", version=4, position=5)

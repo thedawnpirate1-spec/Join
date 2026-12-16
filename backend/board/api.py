@@ -1,10 +1,13 @@
+from uuid import UUID
+
 from django.db import transaction
+from django.db.models import Prefetch, prefetch_related_objects
 from rest_framework import serializers, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import APIException, PermissionDenied
 from rest_framework.response import Response
 
-from .models import Comment, Contact, Task, Subtask
+from .models import Comment, Contact, Membership, Task, Subtask
 from .workspaces import current_board
 
 
@@ -96,12 +99,34 @@ class Position(serializers.Serializer):
     position = serializers.IntegerField(min_value=0, max_value=2147483647)
 
 
+class StaleMention(APIException):
+    status_code = 409
+    default_detail = "Team membership changed. Select mentions again."
+
+
 class CommentSerializer(serializers.ModelSerializer):
     author = serializers.SerializerMethodField()
+    mentions = serializers.SerializerMethodField()
+    mention_ids = serializers.ListField(source="mentions", required=False, write_only=True, max_length=100)
+
+    def validate_mention_ids(self, ids):
+        if any(type(pk) is not int or not 1 <= pk < 2**63 for pk in ids):
+            raise serializers.ValidationError("Expected membership IDs.")
+        # BoardView holds the write transaction and has authorized this exact team header.
+        request = self.context["request"]
+        unique = set(ids)
+        members = list(Membership.objects.filter(team_id=UUID(request.headers["X-Join-Team"]), pk__in=unique))
+        if len(members) != len(unique):
+            raise StaleMention()
+        return [member for member in members if member.user_id != request.user.pk]
+
+    def get_mentions(self, comment):
+        return [{"id": member.pk, "name": member.user.first_name or "Team member"}
+                for member in comment.mentions.all()]
 
     class Meta:
         model = Comment
-        fields = ["id", "text", "author", "created_at"]
+        fields = ["id", "text", "author", "created_at", "mentions", "mention_ids"]
 
     def get_author(self, comment):
         if comment.author_id is None:
@@ -109,8 +134,8 @@ class CommentSerializer(serializers.ModelSerializer):
         return comment.author.first_name or "Team member"
 
     def to_internal_value(self, data):
-        if not isinstance(data, dict) or set(data) != {"text"} or not isinstance(data["text"], str):
-            raise serializers.ValidationError({"text": "Supply only a text string."})
+        if not isinstance(data, dict) or set(data) - {"text", "mention_ids"} or not isinstance(data.get("text"), str):
+            raise serializers.ValidationError({"text": "Supply text and optional membership IDs."})
         return super().to_internal_value(data)
 
 
@@ -126,10 +151,13 @@ class Tasks(BoardView):
         if "X-Join-Team" not in request.headers or not request.user.is_authenticated:
             raise PermissionDenied()
         task = self.get_object()
+        team_id = UUID(request.headers["X-Join-Team"])
+        mentions = Prefetch("mentions", queryset=Membership.objects.filter(team_id=team_id).select_related("user"))
         if request.method == "POST":
             form = self.get_serializer(data=request.data)
             form.is_valid(raise_exception=True)
-            form.save(task=task, author=request.user)
+            comment = form.save(task=task, author=request.user)
+            prefetch_related_objects([comment], mentions)
             return Response(form.data, status=201, headers={"Cache-Control": "no-store"})
 
         after = serializers.IntegerField(min_value=0, max_value=2**63 - 1).run_validation(
@@ -137,6 +165,7 @@ class Tasks(BoardView):
         )
         size = 30
         rows = list(task.comments.select_related("author").filter(pk__gt=after).order_by("pk")[:size + 1])
+        prefetch_related_objects(rows, mentions)
         return Response({
             "results": self.get_serializer(rows[:size], many=True).data,
             "next_after": rows[size - 1].pk if len(rows) > size else None,

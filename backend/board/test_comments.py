@@ -73,6 +73,50 @@ class CommentApiTests(TestCase):
         self.assertEqual(self.read().status_code, status)
         self.assertEqual(self.post({"text": "Forbidden"}).status_code, status)
 
+    def test_mentions_use_membership_not_name_and_skip_self(self):
+        same = User.objects.create_user("other", first_name="Ada")
+        target = Membership.objects.create(user=same, team=self.team)
+        twin = Membership.objects.create(user=User.objects.create_user("twin", first_name="Ada"), team=self.team)
+        target.role = "viewer"
+        target.save()
+        payload = {"text": "Review", "mention_ids": [target.pk, self.membership.pk, target.pk]}
+        response = self.post(payload)
+        self.assertEqual(response.status_code, 201)
+        expected = [{"id": target.pk, "name": "Ada"}]
+        self.assertEqual(response.json()["mentions"], expected)
+        self.assertEqual(list(self.task.comments.get().mentions.all()), [target])
+        self.client.force_login(same)
+        self.assertEqual(self.read().json()["results"][0]["mentions"], expected)
+        self.assertEqual(self.post({"text": "Reply", "mention_ids": [twin.pk]}).status_code, 403)
+
+    def test_stale_and_foreign_mentions_reject_the_whole_comment(self):
+        other = Team.objects.create(name="Other")
+        foreign = Membership.objects.create(user=self.user, team=other, role="owner")
+        user = User.objects.create_user("other", first_name="Ada")
+        target = Membership.objects.create(user=user, team=self.team)
+        valid = target.pk
+        project = Project.objects.create(workspace=self.team.workspace, name="Design")
+        board = Board.objects.create(project=project, name="Review")
+        self.task.workspace = board_key(board.pk)
+        self.task.save()
+        self.headers["HTTP_X_JOIN_BOARD"] = str(board.pk)
+        payload = {"text": "Review", "mention_ids": [valid, foreign.pk]}
+        self.assertEqual(self.post(payload).status_code, 409)
+        payload["mention_ids"] = [valid]
+        self.assertEqual(self.post(payload).status_code, 201)
+        target.delete()
+        Membership.objects.create(user=user, team=self.team)
+        self.assertEqual(self.post(payload).status_code, 409)
+        self.assertEqual(self.task.comments.count(), 1)
+        self.assertEqual(self.read().json()["results"][0]["mentions"], [])
+
+    def test_mention_ids_are_strict_and_text_never_selects_recipients(self):
+        for ids in (None, {}, "1", [True], [1.0], ["1"], [0], [-1], [2**63], [[]], [1] * 101):
+            with self.subTest(ids=ids):
+                self.assertEqual(self.post({"text": "Review", "mention_ids": ids}).status_code, 400)
+        self.assertFalse(Comment.objects.exists())
+        self.assertEqual(self.post({"text": "@Ada"}).json()["mentions"], [])
+
     def test_roles_author_plain_text_and_task_version(self):
         for role in ("owner", "admin", "member"):
             self.membership.role = role
@@ -80,7 +124,7 @@ class CommentApiTests(TestCase):
             response = self.post({"text": "  <b>One</b>\nTwo  "})
             self.assertEqual(response.status_code, 201)
             data = response.json()
-            self.assertEqual(set(data), {"id", "author", "text", "created_at"})
+            self.assertEqual(set(data), {"id", "author", "text", "created_at", "mentions"})
             self.assertEqual(data["author"], "Ada")
             self.assertEqual(data["text"], "<b>One</b>\nTwo")
             self.assertEqual(self.task.comments.get(pk=data["id"]).author, self.user)

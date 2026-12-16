@@ -27,7 +27,7 @@ Personal projects belong to the account. Team owners and admins can create, rena
 
 The API uses the optional `X-Join-Board` header for board data and checks the selected workspace on each request. An invalid, archived or unrelated board is denied. Omitting the header selects the existing default board. Refresh open tabs after another person makes changes.
 
-Run Django migrations through 0009 before starting this version. Existing teams keep their previous owner and all other participants start as Members. The Sprint 1 CGI demo upgrade alone does not install team tables.
+Run Django migrations through 0010 before starting this version. Existing teams keep their previous owner and all other participants start as Members. The Sprint 1 CGI demo upgrade alone does not install team tables.
 
 ## Task discussions
 
@@ -39,7 +39,9 @@ Drafts stay in the open discussion after a failed post. Copy any unsent text bef
 
 Use `GET` or `POST /api/join/tasks/{id}/comments/` with `X-Join-Team` and, for a project board, `X-Join-Board`. All team roles can read. Owners, admins and members can post JSON such as `{"text":"Ready for review"}` with the usual session and CSRF token. Text is trimmed and must contain 1-2,000 characters. Render it as plain text. The server selects the author and checks the task against the active board. Posting leaves the task version unchanged.
 
-A successful post returns HTTP 201 with `id`, `text`, `author` (display name) and `created_at`. GET returns up to 30 entries in `results`, oldest ID first. Pass `next_after` as `?after=...` until it is null. Deleting the task or team removes comments. Deleting an account replaces its author attribution with "Deleted user" while preserving the original text.
+Optionally include `mention_ids` with up to 100 positive membership IDs from the selected team's `people` list. The server verifies all IDs during the write. A missing or unrelated membership returns HTTP 409 without saving the comment. Duplicates and self references are omitted. Plain text alone never selects anyone.
+
+A successful post returns HTTP 201 with `id`, `text`, `author` (display name), `created_at` and `mentions` (membership ID and current display name). Leaving the team removes the corresponding mention links. Rejoining does not restore them. GET returns up to 30 entries in `results`, oldest ID first. Pass `next_after` as `?after=...` until it is null. Deleting the task or team removes comments. Deleting an account replaces its author attribution with "Deleted user" while preserving the original text.
 
 ## Existing installations
 

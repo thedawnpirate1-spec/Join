@@ -39,6 +39,7 @@ class Task(BoardRow):
 class Comment(models.Model):
     task = models.ForeignKey(Task, on_delete=models.CASCADE, related_name="comments")
     author = models.ForeignKey("auth.User", null=True, on_delete=models.SET_NULL)
+    mentions = models.ManyToManyField("Membership", blank=True)
     text = models.CharField(max_length=2000)
     created_at = models.DateTimeField(auto_now_add=True)
 
