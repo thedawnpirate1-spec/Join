@@ -10,18 +10,9 @@
   }
 }
 
-@keyframes slideInRight {
+@keyframes enterDialog {
   from {
-    transform: translate(100vw, -50%);
-  }
-  to {
-    transform: translate(-50%, -50%);
-  }
-}
-
-@keyframes slideInUp {
-  from {
-    transform: translate(-50%, 100vh);
+    transform: var(--dialog-start, translate(100vw, -50%));
   }
   to {
     transform: translate(-50%, -50%);
@@ -57,7 +48,7 @@
   box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
   box-sizing: border-box;
   z-index: 1000;
-  animation: slideInRight 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  animation: enterDialog 0.3s cubic-bezier(0.16, 1, 0.3, 1);
   font-family: var(--font-family);
 }
 
@@ -72,6 +63,20 @@
   box-sizing: border-box;
 }
 
+.task-body {
+  display: flex;
+  flex-direction: column;
+  gap: inherit;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  padding: 4px;
+
+  > * {
+    flex-shrink: 0;
+  }
+}
+
+.task-body,
 .dialog-scroll,
 .assigned-list,
 .subtask-list {
@@ -100,6 +105,7 @@
 }
 
 .dialog-head {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -289,6 +295,7 @@
 }
 
 .dialog-footer {
+  flex-shrink: 0;
   display: flex;
   position: sticky;
   bottom: 0;
@@ -351,7 +358,11 @@
 }
 
 .form-input {
-  @include forms.text-field($font-size: 16px, $padding: 12px 21px, $focus-color: var(--color-divider));
+  @include forms.text-field(
+    $font-size: 16px,
+    $padding: 12px 21px,
+    $focus-color: var(--color-divider)
+  );
   box-sizing: border-box;
 }
 
@@ -411,7 +422,7 @@
     max-height: calc(100vh - 64px);
     padding-right: 0;
     box-sizing: border-box;
-    animation: slideInUp 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    --dialog-start: translate(-50%, 100vh);
   }
 
   .dialog-scroll {
@@ -469,5 +480,23 @@
   .dialog-head,
   .edit-header {
     padding-top: 20px;
+  }
+}
+
+@media (max-height: 500px) {
+  .dialog-window {
+    max-height: calc(100dvh - 16px);
+  }
+  .dialog-scroll {
+    gap: 8px;
+  }
+  .dialog-head,
+  .dialog-footer {
+    margin: 0;
+    padding-block: 4px;
+    position: static;
+  }
+  .task-body {
+    min-height: 120px;
   }
 }

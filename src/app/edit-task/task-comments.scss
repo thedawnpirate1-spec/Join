@@ -11,7 +11,7 @@ section {
   grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   padding: 20px 0;
-  scroll-margin-block: 90px;
+  scroll-margin-block: 6px;
   border-top: 1px solid var(--color-border-light);
   color: var(--color-primary);
   overflow-wrap: anywhere;
@@ -26,7 +26,7 @@ h3 {
 article[aria-current] {
   outline: 2px solid var(--color-button-hover);
   outline-offset: -2px;
-  scroll-margin-top: 90px;
+  scroll-margin-top: 6px;
 }
 article {
   background: var(--color-background);
@@ -62,7 +62,7 @@ button {
   font: inherit;
   border-radius: 10px;
   padding: 10px 12px;
-  scroll-margin-block: 90px;
+  scroll-margin-block: 6px;
 }
 textarea {
   min-width: 0;

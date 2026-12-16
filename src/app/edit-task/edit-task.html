@@ -30,142 +30,151 @@
         </button>
       </div>
 
-      <h2 class="task-title">{{ task.title }}</h2>
+      <div class="task-body" tabindex="0" role="region" aria-label="Task details">
+        <h2 class="task-title">{{ task.title }}</h2>
 
-      <div class="detail-row">
-        <label class="detail-label" for="task-status">Status</label>
-        <select
-          id="task-status"
-          class="form-input"
-          [(ngModel)]="status"
-          [disabled]="readOnly() || moving()"
-        >
-          <option value="todo">To do</option>
-          <option value="in_progress">In progress</option>
-          <option value="await_feedback">Await feedback</option>
-          <option value="done">Done</option>
-        </select>
-        @if (!readOnly()) {
-          <button
-            type="button"
-            class="footer-btn"
-            [disabled]="moving() || task.status === status"
-            (click)="move()"
+        <div class="detail-row">
+          <label class="detail-label" for="task-status">Status</label>
+          <select
+            id="task-status"
+            class="form-input"
+            [(ngModel)]="status"
+            [disabled]="readOnly() || moving()"
           >
-            Move
-          </button>
+            <option value="todo">To do</option>
+            <option value="in_progress">In progress</option>
+            <option value="await_feedback">Await feedback</option>
+            <option value="done">Done</option>
+          </select>
+          @if (!readOnly()) {
+            <button
+              type="button"
+              class="footer-btn"
+              [disabled]="moving() || task.status === status"
+              (click)="move()"
+            >
+              Move
+            </button>
+          }
+        </div>
+        @if (task.description) {
+          <p class="task-description">{{ task.description }}</p>
         }
-      </div>
-      @if (task.description) {
-        <p class="task-description">{{ task.description }}</p>
-      }
 
-      <div class="detail-row">
-        <span class="detail-label">Due date:</span>
-        <span class="detail-value">{{ formattedDueDate }}</span>
-      </div>
-
-      <div class="detail-row">
-        <span class="detail-label">Priority:</span>
-        <span class="detail-value priority-value">
-          {{ priorityLabel }}
-          <svg
-            class="priority-icon"
-            [class]="task.priority"
-            viewBox="0 0 24 20"
-            fill="none"
-            xmlns="http://www.w3.org/2000/svg"
-          >
-            @switch (task.priority) {
-              @case ('urgent') {
-                <path
-                  d="M4 11 12 5 20 11"
-                  stroke="currentColor"
-                  stroke-width="2.5"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                />
-                <path
-                  d="M4 16 12 10 20 16"
-                  stroke="currentColor"
-                  stroke-width="2.5"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                />
-              }
-              @case ('low') {
-                <path
-                  d="M4 4 12 10 20 4"
-                  stroke="currentColor"
-                  stroke-width="2.5"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                />
-                <path
-                  d="M4 9 12 15 20 9"
-                  stroke="currentColor"
-                  stroke-width="2.5"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                />
-              }
-              @default {
-                <path d="M4 8H20" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" />
-                <path
-                  d="M4 13H20"
-                  stroke="currentColor"
-                  stroke-width="2.5"
-                  stroke-linecap="round"
-                />
-              }
-            }
-          </svg>
-        </span>
-      </div>
-
-      @if (assignedContacts.length) {
-        <div class="detail-section">
-          <span class="detail-label">Assigned To:</span>
-          <div class="assigned-list">
-            @for (contact of assignedContacts; track contact.id) {
-              <div class="assigned-row">
-                <app-avatar class="avatar" [contact]="contact"></app-avatar>
-                <span class="assigned-name">{{ contact.first_name }} {{ contact.last_name }}</span>
-              </div>
-            }
-          </div>
+        <div class="detail-row">
+          <span class="detail-label">Due date:</span>
+          <span class="detail-value">{{ formattedDueDate }}</span>
         </div>
-      }
 
-      @if (subtasks.length) {
-        <div class="detail-section">
-          <span class="detail-label">Subtasks</span>
-          <div class="subtask-list">
-            @for (subtask of subtasks; track subtask.id) {
-              <button
-                type="button"
-                class="subtask-row"
-                [disabled]="readOnly()"
-                [attr.aria-pressed]="subtask.done"
-                (click)="toggleSubtask(subtask)"
-              >
-                <img
-                  [src]="
-                    subtask.done
-                      ? 'Assets/icons/checkbox-checked.svg'
-                      : 'Assets/icons/checkbox-default.svg'
-                  "
-                  alt=""
-                  class="subtask-checkbox"
-                />
-                <span>{{ subtask.title }}</span>
-              </button>
-            }
-          </div>
+        <div class="detail-row">
+          <span class="detail-label">Priority:</span>
+          <span class="detail-value priority-value">
+            {{ priorityLabel }}
+            <svg
+              class="priority-icon"
+              [class]="task.priority"
+              viewBox="0 0 24 20"
+              fill="none"
+              xmlns="http://www.w3.org/2000/svg"
+            >
+              @switch (task.priority) {
+                @case ('urgent') {
+                  <path
+                    d="M4 11 12 5 20 11"
+                    stroke="currentColor"
+                    stroke-width="2.5"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                  <path
+                    d="M4 16 12 10 20 16"
+                    stroke="currentColor"
+                    stroke-width="2.5"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                }
+                @case ('low') {
+                  <path
+                    d="M4 4 12 10 20 4"
+                    stroke="currentColor"
+                    stroke-width="2.5"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                  <path
+                    d="M4 9 12 15 20 9"
+                    stroke="currentColor"
+                    stroke-width="2.5"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                }
+                @default {
+                  <path
+                    d="M4 8H20"
+                    stroke="currentColor"
+                    stroke-width="2.5"
+                    stroke-linecap="round"
+                  />
+                  <path
+                    d="M4 13H20"
+                    stroke="currentColor"
+                    stroke-width="2.5"
+                    stroke-linecap="round"
+                  />
+                }
+              }
+            </svg>
+          </span>
         </div>
-      }
 
-      <app-task-comments [commentId]="commentId" [taskId]="task.id" />
+        @if (assignedContacts.length) {
+          <div class="detail-section">
+            <span class="detail-label">Assigned To:</span>
+            <div class="assigned-list">
+              @for (contact of assignedContacts; track contact.id) {
+                <div class="assigned-row">
+                  <app-avatar class="avatar" [contact]="contact"></app-avatar>
+                  <span class="assigned-name"
+                    >{{ contact.first_name }} {{ contact.last_name }}</span
+                  >
+                </div>
+              }
+            </div>
+          </div>
+        }
+
+        @if (subtasks.length) {
+          <div class="detail-section">
+            <span class="detail-label">Subtasks</span>
+            <div class="subtask-list">
+              @for (subtask of subtasks; track subtask.id) {
+                <button
+                  type="button"
+                  class="subtask-row"
+                  [disabled]="readOnly()"
+                  [attr.aria-pressed]="subtask.done"
+                  (click)="toggleSubtask(subtask)"
+                >
+                  <img
+                    [src]="
+                      subtask.done
+                        ? 'Assets/icons/checkbox-checked.svg'
+                        : 'Assets/icons/checkbox-default.svg'
+                    "
+                    alt=""
+                    class="subtask-checkbox"
+                  />
+                  <span>{{ subtask.title }}</span>
+                </button>
+              }
+            </div>
+          </div>
+        }
+
+        <app-task-comments [commentId]="commentId" [taskId]="task.id" />
+      </div>
 
       @if (!readOnly()) {
         <div class="dialog-footer">

@@ -331,6 +331,24 @@ test('owner changes access and transfers the team to a mobile user', async ({ pa
   await expect(comment.locator('strong')).toHaveText('Test Member');
   await expect(comment.locator('time')).toHaveAttribute('datetime', /T\d\d:/);
   expect(await comment.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  for (const viewport of [
+    { width: 390, height: 844 },
+    { width: 844, height: 390 },
+  ]) {
+    await mobile.setViewportSize(viewport);
+    for (const control of [editor, mention, post]) {
+      const clear = await control.evaluate((element) => {
+        element.scrollIntoView({ block: 'nearest' });
+        const rect = element.getBoundingClientRect();
+        const x = rect.left + rect.width / 2;
+        return [rect.top + 2, rect.bottom - 2].every((y) =>
+          element.contains(document.elementFromPoint(x, y)),
+        );
+      });
+      expect(clear, control.toString() + ' at ' + viewport.width).toBe(true);
+    }
+  }
+  await mobile.setViewportSize({ width: 390, height: 844 });
   await mobile.keyboard.press('Escape');
   await expect(card).toBeFocused();
   await page.reload();
