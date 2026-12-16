@@ -1,12 +1,20 @@
 import { computed, signal } from '@angular/core';
 import { api } from './api';
-import { activeBoard, activeTeam, readOnly, unavailable } from './workspace';
+import {
+  activeBoard,
+  activeTeam,
+  readOnly,
+  unavailable,
+  type Team,
+  type Person,
+} from './workspace';
 
 interface TaskComment {
   id: number;
   text: string;
   author: string;
   created_at: string;
+  mentions: Pick<Person, 'id' | 'name'>[];
 }
 
 interface CommentPage {
@@ -22,7 +30,9 @@ export class CommentThread {
   private after: number | null = null;
   readonly rows = signal<TaskComment[]>([]);
   readonly draft = signal('');
-  readonly busy = signal<'load' | 'post' | null>(null);
+  readonly selected = signal<Person[]>([]);
+  readonly options = signal<Person[] | null>(null);
+  readonly busy = signal<'load' | 'post' | 'people' | null>(null);
   readonly error = signal('');
   readonly blocked = signal(false);
   readonly loaded = signal(false);
@@ -33,6 +43,7 @@ export class CommentThread {
       this.loaded() &&
       !readOnly() &&
       !this.busy() &&
+      this.options() === null &&
       !!this.draft().trim() &&
       this.draft().length <= 2000,
   );
@@ -70,15 +81,70 @@ export class CommentThread {
     }
   }
 
+  async openPicker() {
+    if (
+      !this.current() ||
+      readOnly() ||
+      !this.loaded() ||
+      this.busy() ||
+      this.selected().length >= 100
+    ) {
+      return;
+    }
+    this.busy.set('people');
+    this.options.set([]);
+    try {
+      const teams = await api<Team[]>('teams/');
+      if (!this.current() || this.options() === null) return;
+      const team = teams.find((t) => t.id === this.team);
+      if (!team || team.role === 'viewer' || readOnly()) {
+        this.failed({ status: 403 }, '');
+        return;
+      }
+      const selected = new Set(this.selected().map((p) => p.id));
+      this.options.set(team.people.filter((p) => !p.self && !selected.has(p.id)));
+    } catch (error) {
+      if (this.options() !== null) {
+        this.cancelPicker();
+        this.failed(error, 'Could not load teammates. Try again.');
+      }
+    } finally {
+      this.busy.set(null);
+    }
+  }
+
+  cancelPicker() {
+    this.options.set(null);
+  }
+
+  choose(id: number) {
+    const person = this.options()?.find((p) => p.id === id);
+    if (!person || !this.current() || this.busy() || readOnly()) return;
+    this.selected.update((people) => [...people, person]);
+    this.cancelPicker();
+    this.error.set('');
+  }
+
+  remove(id: number) {
+    if (this.busy()) return;
+    this.selected.update((people) => people.filter((p) => p.id !== id));
+    this.cancelPicker();
+  }
+
   async post() {
     if (!this.canPost()) return;
     this.busy.set('post');
     this.error.set('');
     const draft = this.draft();
     try {
-      const row = await api<TaskComment>(this.path, 'POST', { text: draft.trim() });
+      const ids = this.selected().map((p) => p.id);
+      const row = await api<TaskComment>(this.path, 'POST', {
+        text: draft.trim(),
+        ...(ids.length ? { mention_ids: ids } : {}),
+      });
       if (!this.current()) return;
       this.merge([row]);
+      this.selected.set([]);
       if (this.draft() === draft) this.draft.set('');
     } catch (error) {
       this.failed(error, 'Could not confirm your post. Check the thread before retrying.');
@@ -96,10 +162,16 @@ export class CommentThread {
 
   private failed(error: unknown, message: string) {
     if (!this.current()) return;
-    if ([401, 403, 404].includes((error as { status?: number })?.status ?? 0)) {
+    const status = (error as { status?: number })?.status;
+    if ([401, 403, 404].includes(status ?? 0)) {
+      this.cancelPicker();
+      this.selected.set([]);
       this.rows.set([]);
       this.blocked.set(true);
       this.error.set('Comments unavailable. Copy any draft and refresh the board.');
+    } else if (status === 409) {
+      this.selected.set([]);
+      this.error.set('Team membership changed. Select mentions again before posting.');
     } else {
       this.error.set(message);
     }

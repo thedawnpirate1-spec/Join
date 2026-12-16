@@ -101,3 +101,77 @@ it('blocks blank input and viewer posts', async () => {
   await thread.post();
   expect(request).toHaveBeenCalledTimes(1);
 });
+
+const sameName = (id: number) => ({ id, name: 'Sam', role: 'member', self: false });
+const roster = () =>
+  Response.json([
+    { id: 'outside', role: 'owner', people: [sameName(1)] },
+    {
+      id: 'studio',
+      role: 'member',
+      people: [{ ...sameName(2), self: true }, sameName(3), sameName(4)],
+    },
+  ]);
+
+it('selects by membership even with duplicate names and clears a stale choice on conflict', async () => {
+  const thread = new CommentThread('a');
+  request
+    .mockResolvedValueOnce(page())
+    .mockResolvedValueOnce(roster())
+    .mockResolvedValueOnce(new Response(null, { status: 409 }));
+  await thread.load();
+  thread.draft.set('Review');
+  await thread.openPicker();
+  expect(thread.options()?.map((person) => person.id)).toEqual([3, 4]);
+  thread.choose(1);
+  thread.choose(2);
+  thread.choose(4);
+  thread.choose(4);
+  expect(thread.selected().map((person) => person.id)).toEqual([4]);
+  await thread.post();
+  expect(JSON.parse(String(request.mock.calls[2][1]?.body))).toEqual({
+    text: 'Review',
+    mention_ids: [4],
+  });
+  expect(thread.error()).toContain('Select mentions again');
+  expect(thread.draft()).toBe('Review');
+  expect(thread.selected()).toEqual([]);
+  expect(thread.rows()).toEqual([row]);
+});
+
+it('ignores a cancelled roster lookup and blocks a downgraded author', async () => {
+  const thread = new CommentThread('a');
+  request
+    .mockResolvedValueOnce(page())
+    .mockResolvedValueOnce(roster())
+    .mockResolvedValueOnce(
+      Response.json([{ id: 'studio', role: 'viewer', people: [sameName(4)] }]),
+    );
+  await thread.load();
+  const loading = thread.openPicker();
+  thread.cancelPicker();
+  await loading;
+  expect(thread.options()).toBeNull();
+  await thread.openPicker();
+  expect(thread.blocked()).toBe(true);
+  expect(thread.options()).toBeNull();
+  expect(thread.rows()).toEqual([]);
+});
+
+it('keeps mention IDs across transient failures and clears them after a confirmed post', async () => {
+  const thread = new CommentThread('a');
+  request
+    .mockResolvedValueOnce(page())
+    .mockResolvedValueOnce(roster())
+    .mockResolvedValueOnce(new Response(null, { status: 503 }))
+    .mockResolvedValueOnce(Response.json({ ...row, id: 2, mentions: [sameName(3)] }));
+  await thread.load();
+  thread.draft.set('Review');
+  await thread.openPicker();
+  thread.choose(3);
+  await thread.post();
+  expect(thread.selected()[0].id).toBe(3);
+  await thread.post();
+  expect(thread.selected()).toEqual([]);
+  expect(thread.rows()[1].mentions[0].id).toBe(3);
+});

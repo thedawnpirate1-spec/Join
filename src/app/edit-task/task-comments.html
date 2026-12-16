@@ -8,6 +8,9 @@
           <time [attr.datetime]="row.created_at">{{ row.created_at | date: 'medium' }}</time>
         </header>
         <p>{{ row.text }}</p>
+        @for (person of row.mentions; track person.id) {
+          <span class="mention">&#64;{{ person.name }} #{{ person.id }}</span>
+        }
       </article>
     }
     @if (discussion.error()) {
@@ -52,6 +55,57 @@
           >
             {{ discussion.busy() === 'post' ? 'Posting…' : 'Post comment' }}
           </button>
+        </div>
+        <div class="picker" (keydown.escape)="closePicker($event, discussion, editor)">
+          <button
+            type="button"
+            class="secondary"
+            [attr.aria-expanded]="discussion.options() !== null"
+            [disabled]="
+              (!!discussion.busy() && discussion.busy() !== 'people') ||
+              discussion.selected().length >= 100
+            "
+            (click)="
+              discussion.options() === null ? discussion.openPicker() : discussion.cancelPicker()
+            "
+          >
+            &#64; Mention
+          </button>
+          @if (discussion.options(); as people) {
+            <div class="choices" role="group" aria-label="Team members">
+              @if (discussion.busy() === 'people') {
+                <span role="status">Loading teammates…</span>
+              } @else {
+                @for (person of people; track person.id) {
+                  <button
+                    type="button"
+                    class="secondary"
+                    (click)="discussion.choose(person.id); editor.focus()"
+                  >
+                    {{ person.name || 'Team member' }} &middot; {{ person.role }} #{{ person.id }}
+                  </button>
+                } @empty {
+                  <span role="status">No other teammates available.</span>
+                }
+              }
+            </div>
+            <button type="button" (click)="discussion.cancelPicker(); editor.focus()">
+              Cancel
+            </button>
+          }
+          @for (person of discussion.selected(); track person.id) {
+            <button
+              type="button"
+              class="secondary"
+              [disabled]="!!discussion.busy()"
+              [attr.aria-label]="
+                'Remove mention ' + (person.name || 'Team member') + ' #' + person.id
+              "
+              (click)="discussion.remove(person.id); editor.focus()"
+            >
+              &#64;{{ person.name || 'Team member' }} #{{ person.id }} &times;
+            </button>
+          }
         </div>
       }
     }

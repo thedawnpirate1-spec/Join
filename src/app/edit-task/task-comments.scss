@@ -90,3 +90,34 @@ button:disabled {
   outline: 3px solid #0879aa;
   outline-offset: 2px;
 }
+
+.picker,
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.picker button {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.choices {
+  width: 100%;
+  max-height: 190px;
+  overflow: auto;
+  padding: 6px;
+  background: var(--color-background);
+  border-radius: 12px;
+}
+.mention {
+  display: inline-block;
+  max-width: 100%;
+  margin: 8px 6px 0 0;
+  padding: 4px 8px;
+  background: #def2fb;
+  color: #124658;
+  border-radius: 8px;
+  font-weight: 600;
+}

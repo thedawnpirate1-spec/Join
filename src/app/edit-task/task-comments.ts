@@ -17,6 +17,13 @@ export class TaskComments {
     activeTeam() && !unavailable() ? new CommentThread(this.taskId()) : null,
   );
 
+  closePicker(event: Event, thread: CommentThread, editor: HTMLTextAreaElement) {
+    if (thread.options() === null) return;
+    event.stopPropagation();
+    thread.cancelPicker();
+    editor.focus();
+  }
+
   constructor() {
     effect(() => {
       const current = this.thread();

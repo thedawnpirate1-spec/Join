@@ -228,9 +228,24 @@ test('team invitation opens a shared board without changing the private tab', as
   await workspaces(artist).click();
   await artist.getByRole('button', { name: 'Manage' }).click();
   await expect(artist.getByLabel('Invite by email')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Shared studio task' }).click();
+  const discussion = page.getByRole('dialog');
+  const picker = discussion.getByRole('button', { name: '@ Mention' });
+  await discussion.getByLabel('Add a comment').fill('Review soon');
+  await picker.click();
+  await discussion.getByRole('button', { name: /Test Member . member #\d+/ }).click();
   await artist.getByRole('button', { name: 'Leave team' }).click();
   await artist.getByRole('button', { name: 'Confirm exit' }).click();
   await expect(artist.getByText('You left the team.')).toBeVisible();
+  await discussion.getByRole('button', { name: 'Post comment' }).click();
+  await expect(discussion.getByRole('alert')).toContainText('Select mentions again');
+  await expect(discussion.getByLabel('Add a comment')).toHaveValue('Review soon');
+  await expect(discussion.getByRole('article')).toHaveCount(0);
+  await expect(discussion.getByRole('button', { name: /Remove mention/ })).toHaveCount(0);
+  await picker.click();
+  await expect(discussion.getByText('No other teammates available.')).toBeVisible();
+  await discussion.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(discussion.getByLabel('Add a comment')).toBeFocused();
   await expect(artist.getByRole('button', { name: 'Open team board' })).toHaveCount(0);
   await page.reload();
   await expect(page.getByText('Shared studio task')).toBeVisible();
@@ -240,7 +255,7 @@ test('team invitation opens a shared board without changing the private tab', as
 
 test('owner changes access and transfers the team to a mobile user', async ({ page, browser }) => {
   test.setTimeout(75000);
-  const mobile = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const mobile = await browser.newPage({ hasTouch: true, viewport: { width: 390, height: 844 } });
   const password = 'Join-Team-123';
   const owner = 'owner-' + Date.now() + '@example.com';
   const other = 'other-' + Date.now() + '@example.com';
@@ -277,6 +292,33 @@ test('owner changes access and transfers the team to a mobile user', async ({ pa
   await expect(post).toBeDisabled();
   const text = '<b>Plain text</b>\n' + 'x'.repeat(1700);
   await editor.fill(text);
+  const mention = dialog.getByRole('button', { name: '@ Mention' });
+  await mention.click();
+  const choice = dialog.getByRole('button', { name: /Test Member . owner #\d+/ });
+  await expect(choice).toBeVisible();
+  await expect(dialog.getByRole('group', { name: 'Team members' }).getByRole('button')).toHaveCount(
+    1,
+  );
+  await mobile.keyboard.press('Escape');
+  await expect(editor).toBeFocused();
+  await expect(editor).toHaveValue(text);
+  await expect(choice).toHaveCount(0);
+  await mention.tap();
+  await choice.tap();
+  const removeMention = dialog.getByRole('button', { name: /Remove mention Test Member #/ });
+  await removeMention.tap();
+  await expect(removeMention).toHaveCount(0);
+  await editor.press('Tab');
+  await expect(post).toBeFocused();
+  await mobile.keyboard.press('Tab');
+  await expect(mention).toBeFocused();
+  await mobile.keyboard.press('Enter');
+  await expect(choice).toBeVisible();
+  await mobile.keyboard.press('Tab');
+  await expect(choice).toBeFocused();
+  await mobile.keyboard.press('Enter');
+  await expect(removeMention).toBeVisible();
+  await expect(editor).toBeFocused();
   await mobile.keyboard.press('Tab');
   await expect(post).toBeFocused();
   await mobile.keyboard.press('Enter');
@@ -285,6 +327,7 @@ test('owner changes access and transfers the team to a mobile user', async ({ pa
   const comment = dialog.getByRole('article');
   await expect(comment.locator('p')).toHaveText(text);
   await expect(comment.locator('b')).toHaveCount(0);
+  await expect(comment.getByText(/@Test Member #\d+/)).toBeVisible();
   await expect(comment.locator('strong')).toHaveText('Test Member');
   await expect(comment.locator('time')).toHaveAttribute('datetime', /T\d\d:/);
   expect(await comment.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
@@ -302,6 +345,7 @@ test('owner changes access and transfers the team to a mobile user', async ({ pa
   await expect(comment.locator('p')).toHaveText(text);
   await expect(editor).toHaveCount(0);
   await expect(post).toHaveCount(0);
+  await expect(mention).toHaveCount(0);
   await expect(mobile.getByRole('button', { name: /^(Edit|Move|Delete)$/ })).toHaveCount(0);
   await mobile.keyboard.press('Escape');
   await expect(mobile.getByRole('dialog')).toHaveCount(0);
@@ -330,6 +374,7 @@ test('owner changes access and transfers the team to a mobile user', async ({ pa
   await staleTab.getByRole('button', { name: 'Read my card' }).click();
   const staleDialog = staleTab.getByRole('dialog');
   await expect(staleDialog.getByRole('article').locator('p')).toHaveText(text);
+  await expect(staleDialog.getByText(/@Test Member #\d+/)).toBeVisible();
   await staleDialog.getByLabel('Add a comment').fill('Still writing');
   await expect(page.getByLabel('Invite by email')).toHaveCount(0);
   await mobile.reload();

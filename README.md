@@ -33,6 +33,8 @@ Run Django migrations through 0010 before starting this version. Existing teams 
 
 Open a team task on the board to read comments. Use **Load more comments** for longer discussions. To reply, type in **Add a comment**, then press Tab and Enter or select **Post comment**. Viewers can read only. Reopen the task to see new replies from others.
 
+Choose **@ Mention** to tag someone from the current team. Use Tab and Enter to select a person or Escape to cancel. Compare the role and membership number when names match. Select a tag to remove it before posting. If a teammate leaves before you post, review the draft and select mentions again. Mentions appear on the comment. No notifications are sent.
+
 Drafts stay in the open discussion after a failed post. Copy any unsent text before closing the dialog, editing the task or switching boards. If the connection drops during submission, check for your comment before sending it again.
 
 ## Team comment API
