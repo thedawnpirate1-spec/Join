@@ -77,6 +77,21 @@ class ActivityTests(TestCase):
         self.assertEqual((rows[0]["from_position"], rows[0]["position"]), (0, 1))
         self.assertEqual(other.activity.count(), 1)
 
+    def test_bulk_rejects_repeated_task_even_with_consecutive_versions(self):
+        other = self.create()
+        rows = [
+            {"id": str(other.pk), "status": "done", "position": 0, "version": 1},
+            {"id": str(self.task.pk), "status": "in_progress", "position": 0, "version": 1},
+            {"id": self.task.pk.hex, "status": "done", "position": 1, "version": 2},
+        ]
+        response = self.client.post(self.root + "positions/", rows, content_type="application/json",
+                                    **self.headers)
+        self.assertEqual(response.status_code, 400)
+        for task in (self.task, other):
+            task.refresh_from_db()
+            self.assertEqual((task.version, task.status, task.position), (1, "todo", 0))
+            self.assertEqual(task.activity.count(), 1)
+
     def test_history_failure_rolls_back_task(self):
         from .models import TaskActivity
         with patch.object(TaskActivity.objects, "create", side_effect=RuntimeError("storage")):

@@ -258,9 +258,10 @@ class Tasks(BoardView):
     def positions(self, request):
         changes = Position(data=request.data, many=True)
         changes.is_valid(raise_exception=True)
-        tasks = self.get_queryset().only("status", "position", "version").in_bulk(
-            [row["id"] for row in changes.validated_data]
-        )
+        ids = [row["id"] for row in changes.validated_data]
+        if len(set(ids)) != len(ids):
+            raise serializers.ValidationError("Each task may appear only once per move.")
+        tasks = self.get_queryset().only("status", "position", "version").in_bulk(ids)
         for row in changes.validated_data:
             task = tasks.get(row["id"])
             if task is None:
