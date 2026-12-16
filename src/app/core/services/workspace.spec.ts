@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import {
   activeBoard,
   activeTeam,
   boardLabel,
+  handleSessionMessage,
   Project,
   readOnly,
   selectBoard,
@@ -75,6 +76,33 @@ it('losing team membership must not silently open the private board on a deep li
   expect(unavailable()).toBe(true);
   selectTeam();
   expect(unavailable()).toBe(false);
+});
+
+it('preserves the selected team and board until a matching tab message triggers revalidation', () => {
+  selectTeam(team);
+  selectBoard(project, board);
+  const reload = vi.fn();
+  handleSessionMessage('other', reload);
+  expect(reload).not.toHaveBeenCalled();
+  handleSessionMessage(team.id, reload);
+  expect(reload).toHaveBeenCalledTimes(1);
+  expect(sessionStorage.getItem('joinTeam')).toBe(team.id);
+  expect(sessionStorage.getItem('joinBoard')).toBe(board.id);
+  selectTeam(undefined, true);
+  expect(unavailable()).toBe(true);
+});
+
+it('clears the workspace before reloading on a session change and ignores unrelated messages', () => {
+  selectTeam(team);
+  selectBoard(project, board);
+  const reload = vi.fn(() => {
+    expect(activeTeam()).toBeNull();
+    expect(sessionStorage.getItem('joinBoard')).toBeNull();
+  });
+  handleSessionMessage('changed', reload);
+  handleSessionMessage(null, reload);
+  handleSessionMessage(team.id, reload);
+  expect(reload).toHaveBeenCalledTimes(1);
 });
 
 it('clears a stale selection and its warning on logout', () => {

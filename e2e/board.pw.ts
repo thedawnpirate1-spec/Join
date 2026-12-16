@@ -342,6 +342,12 @@ test('owner changes access and transfers the team to a mobile user', async ({ pa
   const editor = dialog.getByLabel('Add a comment');
   const post = dialog.getByRole('button', { name: 'Post comment' });
   await expect(post).toBeDisabled();
+  await editor.press('Shift+Tab');
+  const region = dialog.getByRole('region', { name: 'Comments' });
+  await expect(region).toBeVisible();
+  await expect(region).not.toBeFocused();
+  await mobile.keyboard.press('Tab');
+  await expect(editor).toBeFocused();
   const text = '<b>Plain text</b>\n' + 'x'.repeat(1700);
   await editor.fill(text);
   const mention = dialog.getByRole('button', { name: '@ Mention' });

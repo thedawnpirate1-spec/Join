@@ -1,5 +1,5 @@
 @if (thread(); as discussion) {
-  <section tabindex="0" aria-labelledby="discussion-heading">
+  <section aria-labelledby="discussion-heading">
     <h3 id="discussion-heading">Comments</h3>
     @if (discussion.before() && !discussion.blocked()) {
       <button

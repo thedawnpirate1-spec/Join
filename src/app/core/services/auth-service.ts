@@ -1,5 +1,13 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
-import { selectTeam, activeTeam, Team, activeBoard, Project, updateBoard } from './workspace';
+import {
+  selectTeam,
+  activeTeam,
+  Team,
+  activeBoard,
+  Project,
+  updateBoard,
+  handleSessionMessage,
+} from './workspace';
 import { api } from './api';
 import { TaskService } from './task.service';
 import { ContactService } from './contact.service';
@@ -25,15 +33,9 @@ export class AuthService {
     typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('join-session');
 
   constructor() {
-    // Tabs share cookies but keep separate board caches. Re-check the route with a fresh session.
-    if (this.channel)
-      this.channel.onmessage = (event) => {
-        if (event.data === 'changed' || (activeTeam() && event.data === activeTeam())) {
-          // Keep the team ID until restore detects revoked access and redirects deep links.
-          if (event.data === 'changed') selectTeam();
-          location.reload();
-        }
-      };
+    if (this.channel) {
+      this.channel.onmessage = (event) => handleSessionMessage(event.data, () => location.reload());
+    }
   }
 
   async afterReset() {

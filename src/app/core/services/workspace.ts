@@ -54,6 +54,14 @@ export function updateBoard(projects: Project[]) {
   else unavailable.set(true);
 }
 
+// Session changes invalidate all selections. A team change must keep its IDs
+// until the route guard can check membership again on the original deep link.
+export function handleSessionMessage(message: unknown, reload: () => void) {
+  if (message === 'changed') selectTeam();
+  else if (!activeTeam() || message !== activeTeam()) return;
+  reload();
+}
+
 export function selectTeam(team?: Team, refresh = false) {
   const lostAccess = refresh && !!activeTeam() && !team;
   if (!refresh || (team?.id ?? null) !== activeTeam()) selectBoard();
