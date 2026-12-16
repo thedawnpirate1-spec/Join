@@ -1,0 +1,44 @@
+@if (feed(); as history) {
+  <section aria-label="Task history">
+    <h3>
+      <button
+        type="button"
+        class="toggle"
+        [attr.aria-expanded]="history.open()"
+        (click)="history.toggle()"
+      >
+        Activity <span aria-hidden="true">{{ history.open() ? '−' : '+' }}</span>
+      </button>
+    </h3>
+    @if (history.open()) {
+      <button type="button" [disabled]="history.busy()" (click)="history.load()">
+        Refresh activity
+      </button>
+      @if (history.error()) {
+        <p role="alert">{{ history.error() }}</p>
+      }
+      @if (history.rows().length) {
+        <ol aria-label="Task activity">
+          @for (event of history.rows(); track event.id) {
+            <li>
+              <strong>{{ event.actor }}</strong> {{ history.describe(event) }}
+              <time [attr.datetime]="event.created_at">{{
+                event.created_at | date: 'medium'
+              }}</time>
+            </li>
+          }
+        </ol>
+      } @else if (!history.busy() && !history.error()) {
+        <p>No activity recorded yet.</p>
+      }
+      @if (history.busy()) {
+        <p role="status">Loading activity…</p>
+      }
+      @if (history.before()) {
+        <button type="button" [disabled]="history.busy()" (click)="history.load(true)">
+          Load older activity
+        </button>
+      }
+    }
+  </section>
+}

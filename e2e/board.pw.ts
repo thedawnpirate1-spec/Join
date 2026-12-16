@@ -24,9 +24,14 @@ test('guest saves a card and sees it after a reload', async ({ page }) => {
   await expect(page.getByText(/After 24 hours/)).toBeVisible();
   await page.getByRole('button', { name: 'Guest Log in' }).click();
   await saveTask(page, 'Check guest persistence');
+  await page.getByRole('button', { name: 'Check guest persistence' }).click();
+  await expect(page.getByRole('dialog').getByLabel('Status')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Activity', exact: true })).toHaveCount(0);
 });
 
-test('member signs up, logs in and saves a card on the separate board', async ({ page }) => {
+test('signed-in member creates and moves a task with activity on a private board', async ({
+  page,
+}) => {
   const email = 'board-' + Date.now() + '@example.com';
   const password = 'Test-only-123!';
   await register(page, email, password);
@@ -39,6 +44,20 @@ test('member signs up, logs in and saves a card on the separate board', async ({
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByLabel('Status')).toBeVisible();
   await expect(dialog.getByRole('heading', { name: 'Comments' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Workspaces' })).toContainText('Private board');
+  const activity = dialog.getByRole('button', { name: 'Activity', exact: true });
+  await expect(activity).toHaveAttribute('aria-expanded', 'false');
+  await activity.press('Enter');
+  const events = dialog.getByRole('list', { name: 'Task activity' }).getByRole('listitem');
+  await expect(events).toHaveCount(1);
+  await expect(events.first()).toContainText('Test Member created this task in To do');
+  await expect(events.first().locator('time')).toHaveAttribute('datetime', /T/);
+  await page.route('**/activity/', (route) => route.fulfill({ status: 503 }), { times: 1 });
+  await dialog.getByRole('button', { name: 'Refresh activity' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('Could not load activity');
+  await expect(events).toHaveCount(1);
+  await dialog.getByRole('button', { name: 'Refresh activity' }).click();
+  await expect(events).toHaveCount(1);
   await page.keyboard.press('Escape');
   await expect(card).toBeFocused();
   await page.keyboard.press('Space');
@@ -52,6 +71,39 @@ test('member signs up, logs in and saves a card on the separate board', async ({
       .filter({ has: page.getByRole('heading', { name: 'Done' }) })
       .getByText('Check member persistence'),
   ).toBeVisible();
+  await card.click();
+  await activity.click();
+  await expect(events).toHaveCount(2);
+  await expect(events.first()).toContainText('Test Member moved this task from To do to Done');
+  await expect(events.last()).toContainText('created this task');
+
+  // Extend the same disposable task while the original history is still open.
+  const tasks = await page.request.get('/api/join/tasks/');
+  const [task] = await tasks.json();
+  const csrf = (await page.context().cookies()).find((cookie) => cookie.name === 'join_csrf');
+  for (let position = 1; position <= 19; position++) {
+    const moved = await page.request.patch('/api/join/tasks/' + task.id + '/', {
+      headers: { 'X-CSRFToken': csrf!.value },
+      data: { position, version: task.version + position - 1 },
+    });
+    expect(moved.status()).toBe(200);
+  }
+  await expect(events).toHaveCount(2);
+  await activity.click();
+  await activity.click();
+  await expect(events).toHaveCount(20);
+  await expect(events.first()).toContainText('from position 19 to 20');
+  const older = dialog.getByRole('button', { name: 'Load older activity' });
+  await page.route('**/activity/?before=*', (route) => route.fulfill({ status: 503 }), {
+    times: 1,
+  });
+  await older.click();
+  await expect(dialog.getByRole('alert')).toContainText('Could not load activity');
+  await expect(events).toHaveCount(20);
+  await older.click();
+  await expect(events).toHaveCount(21);
+  await expect(events.last()).toContainText('created this task');
+  await expect(older).toHaveCount(0);
 });
 
 test('mobile guest sees the reset notice and can open the demo board', async ({ page }) => {
@@ -371,6 +423,10 @@ test('owner changes access and transfers the team to a mobile user', async ({ pa
   await expect(mobile.getByRole('link', { name: /Add Task/i })).toHaveCount(0);
   await mobile.getByRole('button', { name: 'Read my card' }).click();
   await expect(mobile.getByLabel('Status', { exact: true })).toBeDisabled();
+  await dialog.getByRole('button', { name: 'Activity', exact: true }).tap();
+  const timeline = dialog.getByRole('list', { name: 'Task activity' });
+  await expect(timeline).toContainText('Test Member created this task');
+  expect(await timeline.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   await expect(comment.locator('p')).toHaveText(text);
   await expect(editor).toHaveCount(0);
   await expect(post).toHaveCount(0);

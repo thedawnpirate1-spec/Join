@@ -1,5 +1,6 @@
+import { TaskActivity } from './task-activity';
 import { TaskComments } from './task-comments';
-import { readOnly } from '../core/services/workspace';
+import { readOnly, activeTeam } from '../core/services/workspace';
 import {
   signal,
   ChangeDetectorRef,
@@ -29,6 +30,7 @@ import { getCategoryDisplayLabel, getPriorityDisplayLabel } from '../core/utils/
 @Component({
   selector: 'app-edit-task',
   imports: [
+    TaskActivity,
     TaskComments,
     CdkTrapFocus,
     FormsModule,
@@ -41,6 +43,7 @@ import { getCategoryDisplayLabel, getPriorityDisplayLabel } from '../core/utils/
   styleUrl: './edit-task.scss',
 })
 export class EditTask implements OnInit {
+  readonly activeTeam = activeTeam;
   readonly readOnly = readOnly;
   private taskService = inject(TaskService);
   private subtaskService = inject(SubtaskService);

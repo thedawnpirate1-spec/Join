@@ -173,7 +173,10 @@
           </div>
         }
 
-        <app-task-comments [commentId]="commentId" [taskId]="task.id" />
+        <app-task-comments #discussion [commentId]="commentId" [taskId]="task.id" />
+        @if (!activeTeam() || !discussion.thread()?.blocked()) {
+          <app-task-activity [taskId]="task.id" />
+        }
       </div>
 
       @if (!readOnly()) {

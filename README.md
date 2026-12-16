@@ -55,6 +55,10 @@ A comment POST can include a UUID `request_id`. Reuse it for retries of the same
 
 `GET /api/join/notifications/` returns the signed-in recipient's unread count and up to 20 visible items, newest first. Pass `next_before` as `?before=...` for older entries. `POST /api/join/notifications/{id}/read/` checks access again, marks that item read and returns its team, board and task IDs. Both operations exclude archived boards and projects. Task deletion or departure removes the linked notifications. Rejoining starts with a new membership.
 
+## Task activity
+
+Open a task and expand **Activity** below the details and team discussion. Each entry shows the actor, the change and the local date and time. Positions in the dialog start at 1. Use **Load older activity** for earlier events. Reopening the section or selecting **Refresh activity** fetches the latest page. There is no background polling for history.
+
 ## Task activity API
 
 Signed-in users can read the history of an accessible task with `GET /api/join/tasks/{id}/activity/`. Send the same team and board headers as for the task. Viewers can read. Guest sessions have no history. Each request reads the current data, newest event first. Pass `next_before` as `?before=...` for older pages of up to 20 events. Restart at the first page to see new activity.
