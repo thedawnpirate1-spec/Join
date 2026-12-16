@@ -353,7 +353,18 @@ test('owner changes access and transfers the team to a mobile user', async ({ pa
   await expect(card).toBeFocused();
   await page.reload();
   await page.getByRole('button', { name: 'Manage' }).click();
+  await card.click();
+  await editor.fill('Keep this draft');
   await apply(page, 'viewer', 'Role updated');
+  await mobile.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(spaces(mobile)).toContainText('Read only');
+  await expect(dialog.getByLabel('Your draft')).toHaveValue('Keep this draft');
+  await expect(dialog.getByLabel('Your draft')).toHaveJSProperty('readOnly', true);
+  await expect(
+    dialog.getByRole('button', { name: /^(Edit|Move|Delete|Post comment|@ Mention)$/ }),
+  ).toHaveCount(0);
+  await expect(dialog.getByLabel('Status', { exact: true })).toBeDisabled();
+  await mobile.keyboard.press('Escape');
   await mobile.goto('/join/add-task');
   await expect(mobile).toHaveURL(/\/board$/);
   await expect(spaces(mobile)).toContainText('Read only');
@@ -402,6 +413,7 @@ test('owner changes access and transfers the team to a mobile user', async ({ pa
   await expect(staleDialog.getByRole('alert')).toContainText('Comments unavailable');
   await expect(staleDialog.getByRole('article')).toHaveCount(0);
   await expect(staleDialog.getByLabel('Your draft')).toHaveValue('Still writing');
+  await expect(staleDialog.getByRole('button', { name: /^(Edit|Move|Delete)$/ })).toHaveCount(0);
   await staleTab.goto('/join/add-task');
   await expect(staleTab).toHaveURL(/\/workspaces$/);
   await expect(staleTab.getByRole('alert')).toContainText('unavailable');

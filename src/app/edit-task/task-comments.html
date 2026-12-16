@@ -46,19 +46,20 @@
         </button>
       }
     }
-    @if (!readOnly() && discussion.loaded() && (!discussion.blocked() || discussion.draft())) {
-      <label for="comment-text">{{ discussion.blocked() ? 'Your draft' : 'Add a comment' }}</label>
+    @let locked = readOnly() || discussion.blocked();
+    @if (discussion.loaded() && (!locked || discussion.draft())) {
+      <label for="comment-text">{{ locked ? 'Your draft' : 'Add a comment' }}</label>
       <textarea
         #editor
         id="comment-text"
         rows="3"
         maxlength="2000"
-        [readOnly]="discussion.blocked() || discussion.busy() === 'post'"
+        [readOnly]="locked || discussion.busy() === 'post'"
         [value]="discussion.draft()"
         (input)="discussion.draft.set(editor.value)"
-        [attr.aria-describedby]="discussion.blocked() ? null : 'comment-count'"
+        [attr.aria-describedby]="locked ? null : 'comment-count'"
       ></textarea>
-      @if (!discussion.blocked()) {
+      @if (!locked) {
         <div class="actions">
           <span id="comment-count">{{ discussion.draft().length }} / 2000</span>
           <button

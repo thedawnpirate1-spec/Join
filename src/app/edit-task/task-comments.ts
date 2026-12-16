@@ -2,6 +2,7 @@ import { DatePipe } from '@angular/common';
 import {
   Component,
   ElementRef,
+  HostListener,
   afterRenderEffect,
   computed,
   effect,
@@ -35,6 +36,11 @@ export class TaskComments {
     editor.focus();
   }
 
+  @HostListener('window:focus')
+  onFocus() {
+    void this.thread()?.checkAccess();
+  }
+
   constructor() {
     let focused: CommentThread | null = null;
     afterRenderEffect(() => {
@@ -47,9 +53,17 @@ export class TaskComments {
       article?.focus({ preventScroll: true });
       article?.scrollIntoView({ block: 'start' });
     });
-    effect(() => {
+    effect((onCleanup) => {
       const current = this.thread();
-      if (current) untracked(() => void current.load());
+      if (!current) return;
+      untracked(() => void current.load());
+      const timer = window.setInterval(() => {
+        if (!document.hidden) void current.checkAccess();
+      }, 60000);
+      onCleanup(() => {
+        window.clearInterval(timer);
+        current.dispose();
+      });
     });
   }
 }

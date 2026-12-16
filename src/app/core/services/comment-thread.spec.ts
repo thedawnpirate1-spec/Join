@@ -102,6 +102,7 @@ it.each([403, 404])(
     expect(thread.blocked()).toBe(true);
     expect(thread.rows()).toEqual([]);
     expect(thread.draft()).toBe('Note');
+    expect(readOnly()).toBe(status === 403);
     await thread.post();
     expect(request).toHaveBeenCalledTimes(2);
   },
@@ -207,6 +208,25 @@ it('ignores a cancelled roster lookup and blocks a downgraded author', async () 
   expect(thread.blocked()).toBe(true);
   expect(thread.options()).toBeNull();
   expect(thread.rows()).toEqual([]);
+});
+
+it('ignores a late permission response after a board switch', async () => {
+  const thread = new CommentThread('a');
+  request.mockResolvedValueOnce(Response.json([]));
+  const pending = thread.checkAccess();
+  activeBoard.set('other');
+  await pending;
+  expect(readOnly()).toBe(false);
+  expect(thread.blocked()).toBe(false);
+});
+
+it('does not restrict a new dialog after the first one closes', async () => {
+  const thread = new CommentThread('a');
+  request.mockResolvedValueOnce(Response.json([]));
+  const pending = thread.checkAccess();
+  thread.dispose();
+  await pending;
+  expect(readOnly()).toBe(false);
 });
 
 it('keeps mention IDs across transient failures and clears them after a confirmed post', async () => {

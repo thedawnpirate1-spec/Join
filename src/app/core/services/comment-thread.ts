@@ -28,6 +28,8 @@ export class CommentThread {
   private readonly team = activeTeam();
   private readonly board = activeBoard();
   private readonly path: string;
+  private disposed = false;
+  private checking = false;
   private retry?: { payload: string; id: string };
   private after: number | null = null;
   readonly rows = signal<TaskComment[]>([]);
@@ -60,12 +62,40 @@ export class CommentThread {
 
   private current() {
     return (
+      !this.disposed &&
       !!this.team &&
       this.team === activeTeam() &&
       this.board === activeBoard() &&
       !unavailable() &&
       !this.blocked()
     );
+  }
+
+  dispose() {
+    this.disposed = true;
+  }
+
+  async checkAccess() {
+    if (!this.current() || this.checking) return;
+    this.checking = true;
+    try {
+      const teams = await api<Team[]>('teams/');
+      if (!this.current()) return;
+      const team = teams.find((item) => item.id === this.team);
+      if (!team) {
+        this.failed({ status: 403 }, '');
+      } else if (team.role === 'viewer' && !readOnly()) {
+        // Only restrict here. Restoring write access requires a fresh workspace.
+        readOnly.set(true);
+        this.cancelPicker();
+        this.selected.set([]);
+        this.error.set('You now have read-only access. Copy any draft before closing.');
+      }
+    } catch (error) {
+      this.failed(error, 'Could not refresh permissions. Check your connection.');
+    } finally {
+      this.checking = false;
+    }
   }
 
   async load(earlier = false) {
@@ -184,6 +214,7 @@ export class CommentThread {
     if ([401, 403, 404].includes(status ?? 0)) {
       this.cancelPicker();
       this.selected.set([]);
+      if (status === 401 || status === 403) readOnly.set(true);
       this.rows.set([]);
       this.blocked.set(true);
       this.error.set('Comments unavailable. Copy any draft and refresh the board.');
