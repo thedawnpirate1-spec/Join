@@ -4,6 +4,8 @@ import { api } from '../core/services/api';
 import { Project, Team, selectBoard, selectTeam } from '../core/services/workspace';
 
 interface Mention {
+  team: string;
+  board: string | null;
   id: number;
   read: boolean;
   author: string;
@@ -102,30 +104,36 @@ export class Inbox implements OnInit, OnDestroy {
     return this.before !== null;
   }
 
-  async read(id: number, open: boolean) {
+  private async resolveWorkspace(item: Mention) {
+    const teams = await api<Team[]>('teams/');
+    const team = teams.find((t) => t.id === item.team);
+    if (!team) throw new Error('Membership unavailable');
+    const projects = item.board ? await api<Project[]>('projects/', 'GET', undefined, team.id) : [];
+    const project = projects.find(
+      (p) => !p.archived && p.boards.some((b) => b.id === item.board && !b.archived),
+    );
+    const board = project?.boards.find((b) => b.id === item.board);
+    if (item.board && !board) throw new Error('Board unavailable');
+    return { team, project, board };
+  }
+
+  async read(item: Mention, open: boolean) {
     if (this.saving() || this.loading()) return;
     const generation = ++this.generation;
     this.saving.set(true);
     this.error.set('');
     try {
-      const target = await api<Destination>('notifications/' + id + '/read/', 'POST');
+      // Resolve the workspace first. The POST still rechecks recipient and archive state.
+      const workspace = open ? await this.resolveWorkspace(item) : null;
+      if (generation !== this.generation) return;
+      const target = await api<Destination>('notifications/' + item.id + '/read/', 'POST');
       if (generation !== this.generation) return;
       this.channel?.postMessage('refresh');
-      if (open) {
-        const teams = await api<Team[]>('teams/');
-        const team = teams.find((t) => t.id === target.team);
-        if (!team) throw new Error('Membership unavailable');
-        const projects = target.board
-          ? await api<Project[]>('projects/', 'GET', undefined, team.id)
-          : [];
-        const project = projects.find(
-          (p) => !p.archived && p.boards.some((b) => b.id === target.board && !b.archived),
-        );
-        const board = project?.boards.find((b) => b.id === target.board);
-        if (target.board && !board) throw new Error('Board unavailable');
-        if (generation !== this.generation) return;
-        selectTeam(team);
-        selectBoard(project, board);
+      if (workspace) {
+        if (target.team !== item.team || target.board !== item.board)
+          throw new Error('Destination changed');
+        selectTeam(workspace.team);
+        selectBoard(workspace.project, workspace.board);
         // Reload to drop the previous workspace caches and recheck the session and route guard.
         const url = new URL('board', document.baseURI);
         url.searchParams.set('task', target.task);

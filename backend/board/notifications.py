@@ -30,9 +30,18 @@ def visible_notifications(user):
     )
 
 
+def destination_scope(item):
+    key = item.comment.task.workspace
+    return {
+        "team": item.recipient.team_id,
+        "board": key.removeprefix("board:") if key.startswith("board:") else None,
+    }
+
+
 def describe(item):
     comment = item.comment
     return {
+        **destination_scope(item),
         "id": item.pk, "read": item.read, "team_name": item.recipient.team.name,
         "title": comment.task.title, "created_at": comment.created_at,
         "author": (comment.author.first_name or "Team member") if comment.author_id else "Deleted user",
@@ -90,8 +99,6 @@ class ReadNotificationView(APIView):
         if not item.read:
             item.read = True
             item.save(update_fields=["read"])
-        task = item.comment.task
         return Response({
-            "team": item.recipient.team_id, "task": task.pk, "comment": item.comment_id,
-            "board": task.workspace.removeprefix("board:") if task.workspace.startswith("board:") else None,
+            **destination_scope(item), "task": item.comment.task_id, "comment": item.comment_id,
         }, headers={"Cache-Control": "no-store"})

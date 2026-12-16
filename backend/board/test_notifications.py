@@ -91,6 +91,8 @@ class NotificationTests(TestCase):
         self.headers["HTTP_X_JOIN_BOARD"] = str(board.pk)
         self.assertEqual(self.post().status_code, 201)
         url = f"{self.inbox}{Notification.objects.get().pk}/read/"
+        preview = self.tab.get(self.inbox).json()["results"][0]
+        self.assertEqual((preview["team"], preview["board"]), (str(self.team.pk), str(board.pk)))
         for parent in (project, board):
             parent.archived = True
             parent.save()

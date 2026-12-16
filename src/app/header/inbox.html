@@ -42,16 +42,12 @@
               type="button"
               class="primary"
               [disabled]="loading() || saving()"
-              (click)="read(item.id, true)"
+              (click)="read(item, true)"
             >
               Open task
             </button>
             @if (!item.read) {
-              <button
-                type="button"
-                [disabled]="loading() || saving()"
-                (click)="read(item.id, false)"
-              >
+              <button type="button" [disabled]="loading() || saving()" (click)="read(item, false)">
                 Mark as read
               </button>
             }

@@ -737,6 +737,33 @@ test('mention inbox syncs tabs and opens the project task on mobile and desktop'
   await expect(spaces(desktop)).toContainText('Private board');
   await expect(bell(desktop)).toHaveAccessibleName('Notifications, 1 unread');
   await bell(desktop).click();
+  // Archive after the inbox is rendered, exactly when Open task resolves the board.
+  const [team] = await (await desktop.request.get('/api/join/teams/')).json();
+  const headers = { 'X-Join-Team': team.id };
+  const [project] = await (await desktop.request.get('/api/join/projects/', { headers })).json();
+  const boardUrl = '/api/join/projects/' + project.id + '/boards/' + project.boards[0].id + '/';
+  const csrf = (await desktop.context().cookies()).find((cookie) => cookie.name === 'join_csrf');
+  const archive = async (archived: boolean) => {
+    const changed = await desktop.request.patch(boardUrl, {
+      headers: { ...headers, 'X-CSRFToken': csrf!.value },
+      data: { archived },
+    });
+    expect(changed.status()).toBe(200);
+  };
+  await desktop.route(
+    '**/api/join/projects/',
+    async (route) => {
+      await archive(true);
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  await button(desktop, 'Open task').click();
+  await expect(desktop.getByRole('dialog').getByRole('alert')).toContainText('Could not access');
+  await expect(spaces(desktop)).toContainText('Private board');
+  await archive(false);
+  await button(desktop, 'Refresh').click();
+  await expect(button(desktop, 'Mark as read')).toBeVisible();
   await button(desktop, 'Open task').click();
   await expect(spaces(desktop)).toContainText('Release / Launch');
   await expect(desktop.getByRole('dialog', { name: 'Review launch' })).toBeVisible();
