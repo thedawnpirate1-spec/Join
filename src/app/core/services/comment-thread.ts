@@ -29,6 +29,8 @@ export class CommentThread {
   private readonly board = activeBoard();
   private readonly path: string;
   private disposed = false;
+  private retryTimer?: ReturnType<typeof setTimeout>;
+  readonly waitSeconds = signal<number | null>(null);
   private checking = false;
   private retry?: { payload: string; id: string };
   private after: number | null = null;
@@ -46,6 +48,7 @@ export class CommentThread {
     () =>
       this.current() &&
       this.loaded() &&
+      !this.waitSeconds() &&
       !readOnly() &&
       !this.busy() &&
       this.options() === null &&
@@ -73,6 +76,24 @@ export class CommentThread {
 
   dispose() {
     this.disposed = true;
+    this.clearWait();
+  }
+
+  private clearWait() {
+    clearTimeout(this.retryTimer);
+    this.waitSeconds.set(null);
+  }
+
+  private waitForRetry(delay: unknown) {
+    this.clearWait();
+    const seconds =
+      typeof delay === 'number' && Number.isSafeInteger(delay) && delay > 0 && delay <= 60
+        ? delay
+        : 60;
+    this.waitSeconds.set(seconds);
+    this.retryTimer = setTimeout(() => {
+      if (this.current() && !readOnly()) this.waitSeconds.set(0);
+    }, seconds * 1000);
   }
 
   async checkAccess() {
@@ -86,6 +107,7 @@ export class CommentThread {
         this.failed({ status: 403 }, '');
       } else if (team.role === 'viewer' && !readOnly()) {
         // Only restrict here. Restoring write access requires a fresh workspace.
+        this.clearWait();
         readOnly.set(true);
         this.cancelPicker();
         this.selected.set([]);
@@ -179,7 +201,8 @@ export class CommentThread {
   }
 
   async post() {
-    if (!this.canPost()) return;
+    if (!this.current() || !this.canPost()) return;
+    this.clearWait();
     this.busy.set('post');
     this.error.set('');
     const draft = this.draft();
@@ -195,7 +218,12 @@ export class CommentThread {
       this.selected.set([]);
       if (this.draft() === draft) this.draft.set('');
     } catch (error) {
-      this.failed(error, 'Could not confirm your post. Check the thread before retrying.');
+      const failure = error as { status?: number; retryAfter?: number };
+      if (failure?.status === 429) {
+        if (this.current() && !readOnly()) this.waitForRetry(failure.retryAfter);
+      } else {
+        this.failed(error, 'Could not confirm your post. Check the thread before retrying.');
+      }
     } finally {
       this.busy.set(null);
     }
@@ -216,6 +244,7 @@ export class CommentThread {
       this.selected.set([]);
       if (status === 401 || status === 403) readOnly.set(true);
       this.rows.set([]);
+      this.clearWait();
       this.blocked.set(true);
       this.error.set('Comments unavailable. Copy any draft and refresh the board.');
     } else if (status === 409) {

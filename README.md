@@ -53,6 +53,14 @@ A successful post returns HTTP 201 with `id`, `text`, `author` (display name), `
 
 Open the bell in the header to see mentions across your teams. **Mark as read** keeps you on the current board. **Open task** checks the destination team and board before marking the item read, then opens the mentioned comment in this tab. The task can still become unavailable after acknowledgement. Save any edits first. The list refreshes when opened, on window focus and once a minute while visible. Read changes refresh other open tabs in browsers supporting BroadcastChannel. No email is sent.
 
+## Posting limits
+
+Each signed-in author can post 20 new comments and deliver 200 mentions across all teams and boards in a rolling 60 seconds. A comment accepts at most 100 membership IDs. Repeated recipients and self-mentions do not consume additional deliveries. A plain comment only needs a free comment slot.
+
+HTTP 429 rejects the entire post. `Retry-After` gives the delay in seconds until both limits allow it, assuming no further posts. Keep the dialog open to retain your text and mentions. Select **Post comment** yourself when it becomes available. Closing the dialog or switching boards discards the draft. An unchanged retry reuses its request ID. A previously committed, authorized replay is free, even at the limit.
+
+Apply migration `0013_comment_charges` before using this version. SQLite workers share the same database and IMMEDIATE write transaction. The limits are constants in `backend/board/comment_limits.py`. Each charge stores the author, timestamp and delivery count. Expired charges are pruned on the author's next successful new post. Deleting a task does not refund usage. Deleting the account removes its charges.
+
 ## Notification API
 
 A comment POST can include a UUID `request_id`. Reuse it for retries of the same text and mentions on that task. The first request returns 201 and a matching retry returns 200 with the same comment. Each selected membership receives one notification in the comment transaction.

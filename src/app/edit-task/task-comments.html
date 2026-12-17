@@ -60,6 +60,16 @@
         [attr.aria-describedby]="locked ? null : 'comment-count'"
       ></textarea>
       @if (!locked) {
+        <div role="status" aria-atomic="true">
+          @if (discussion.waitSeconds(); as seconds) {
+            <p>
+              Posting limit reached. Wait {{ seconds }} {{ seconds === 1 ? 'second' : 'seconds' }},
+              then select Post comment. Your draft is still here.
+            </p>
+          } @else if (discussion.waitSeconds() === 0) {
+            <p>You can try posting again.</p>
+          }
+        </div>
         <div class="actions">
           <span id="comment-count">{{ discussion.draft().length }} / 2000</span>
           <button

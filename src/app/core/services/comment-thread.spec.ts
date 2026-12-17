@@ -247,3 +247,67 @@ it('keeps mention IDs across transient failures and clears them after a confirme
   expect(thread.rows()[1].mentions[0].id).toBe(3);
   expect(request.mock.calls[2][1]?.body).toBe(request.mock.calls[3][1]?.body);
 });
+
+const limited = () =>
+  Response.json({ detail: 'Too many' }, { status: 429, headers: { 'Retry-After': '3' } });
+
+it('keeps the same draft and recipients until one manual retry after the full delay', async () => {
+  vi.useFakeTimers();
+  try {
+    const thread = new CommentThread('a');
+    request
+      .mockResolvedValueOnce(page())
+      .mockResolvedValueOnce(roster())
+      .mockResolvedValueOnce(limited())
+      .mockResolvedValueOnce(Response.json({ ...row, id: 2 }));
+    await thread.load();
+    thread.draft.set('Ready');
+    await thread.openPicker();
+    thread.choose(3);
+    await thread.post();
+    expect(thread.canPost()).toBe(false);
+    expect(thread.draft()).toBe('Ready');
+    expect(thread.selected()[0].id).toBe(3);
+    vi.advanceTimersByTime(2999);
+    await thread.post();
+    expect(request).toHaveBeenCalledTimes(3);
+    vi.advanceTimersByTime(1);
+    expect(thread.canPost()).toBe(true);
+    expect(request).toHaveBeenCalledTimes(3);
+    await Promise.all([thread.post(), thread.post()]);
+    expect(request).toHaveBeenCalledTimes(4);
+    expect(request.mock.calls[2][1]?.body).toBe(request.mock.calls[3][1]?.body);
+    expect(thread.rows()).toHaveLength(2);
+    expect(thread.draft()).toBe('');
+    expect(thread.selected()).toEqual([]);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it.each(['close', 'switch', 'revoke'])(
+  'drops retry timers on %s and ignores stale responses',
+  async (action) => {
+    vi.useFakeTimers();
+    try {
+      const thread = new CommentThread('a');
+      request.mockResolvedValueOnce(page()).mockResolvedValueOnce(limited());
+      await thread.load();
+      thread.draft.set('Ready');
+      const pending = thread.post();
+      if (action === 'switch') activeBoard.set('other');
+      await pending;
+      if (action === 'close') thread.dispose();
+      if (action === 'revoke') {
+        request.mockResolvedValueOnce(Response.json([]));
+        await thread.checkAccess();
+        expect(thread.blocked()).toBe(true);
+      }
+      expect(vi.getTimerCount()).toBe(0);
+      expect(thread.canPost()).toBe(false);
+      expect(new CommentThread('b').draft()).toBe('');
+    } finally {
+      vi.useRealTimers();
+    }
+  },
+);

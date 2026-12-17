@@ -685,22 +685,53 @@ test('mention inbox syncs tabs and opens the project task on mobile and desktop'
     await dialog.getByLabel('Add a comment').fill(text);
     await button(p, '@ Mention').click();
     await dialog.getByRole('group', { name: 'Team members' }).getByRole('button').click();
-    await button(p, 'Post comment').click();
+    const post = button(p, 'Post comment');
+    await p.route(
+      '**/comments/',
+      (route) =>
+        route.fulfill({
+          status: 429,
+          headers: { 'Retry-After': '2' },
+          json: {},
+        }),
+      { times: 1 },
+    );
+    await post.tap();
+    await expect(dialog.getByText(/Posting limit reached/)).toBeVisible();
+    await expect(post).toBeDisabled();
+    await expect(dialog.getByLabel('Add a comment')).toHaveValue(text);
+    await expect(dialog.getByText('You can try posting again.')).toBeVisible();
+    await post.tap();
     await expect(dialog.getByText(text, { exact: true })).toHaveCount(1);
   };
   await expect(page.getByLabel('Add a comment')).toBeVisible();
   // Populate a complete older page before either mention.
   const history = page.getByRole('dialog');
+  await page.clock.install();
   for (let i = 1; i <= 30; i++) {
+    await history.getByLabel('Add a comment').fill('Earlier ' + i);
+    const post = button(page, 'Post comment');
     if (i === 21) {
+      const rejected = page.waitForResponse(
+        (response) => response.url().endsWith('/comments/') && response.status() === 429,
+      );
+      await post.press('Enter');
+      const delay = Number((await rejected).headers()['retry-after']);
+      expect(delay).toBeGreaterThan(0);
+      await expect(history.getByText(/Posting limit reached/)).toBeVisible();
+      await expect(post).toBeDisabled();
+      await expect(history.getByLabel('Add a comment')).toHaveValue('Earlier 21');
       const csrf = (await page.context().cookies()).find((cookie) => cookie.name === 'join_csrf');
       const aged = await page.request.post('/api/join/test-age-posts/', {
         headers: { 'X-CSRFToken': csrf!.value },
       });
       expect(await aged.json()).toEqual({ aged: 20 });
+      await page.clock.fastForward(delay * 1000);
+      await expect(history.getByText('You can try posting again.')).toBeVisible();
+      await post.press('Enter');
+    } else {
+      await post.click();
     }
-    await history.getByLabel('Add a comment').fill('Earlier ' + i);
-    await button(page, 'Post comment').click();
     await expect(history.getByText('Earlier ' + i, { exact: true })).toHaveCount(1);
   }
   // Lose the first response after Django has committed, then retry from the same draft.
