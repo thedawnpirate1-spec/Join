@@ -35,7 +35,7 @@ Comment posting currently has no dedicated rate limit. Estimate three small chan
 
 Implement and unit-test the policy in isolation. Connect it to the local request path only in B, alongside the fixture changes.
 
-- [ ] Confirm the proposed starting budgets against expected team use before implementation. Model 10 new comments and 100 recipient deliveries per signed-in author across all boards in a rolling 60 seconds. Count distinct valid recipients per comment after removing self and duplicates. Keep the existing per-comment maximum. Treat these numbers as testable defaults pending review.
+- [ ] Confirmed for larger teams on 17 December: 20 new comments and 200 recipient deliveries per signed-in author across all boards in a rolling 60 seconds. Count distinct valid recipients per comment after removing self and duplicates. Keep the existing per-comment maximum. One comment may address up to 100 recipients.
 - [ ] Preserve authentication, CSRF, board access and validation responses. An authorized identical replay with the same task, author and request ID returns the existing result even at the limit. No second charge or duplicate delivery. A conflicting payload must still fail.
 - [ ] Admit an entire valid submission or reject it with HTTP 429 and a positive Retry-After delay in seconds. Use the longer wait when both budgets are exhausted. Reject without saving a comment, mentions or notifications. Confirm reads, other accounts and denied requests leave the author's budget unchanged.
 
