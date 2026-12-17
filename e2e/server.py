@@ -36,6 +36,19 @@ def inbox(request):
     return JsonResponse({}, status=404)
 
 
+def age_posts(request):
+    """Advance the signed-in test writer's history only in this disposable database."""
+    from django.db.models import F
+    from datetime import timedelta
+    from board.models import CommentCharge
+
+    if request.method != "POST" or not request.user.is_authenticated:
+        return JsonResponse({}, status=403)
+    count = CommentCharge.objects.filter(author=request.user).update(at=F("at") - timedelta(minutes=1))
+    return JsonResponse({"aged": count})
+
+
+urlpatterns.append(re_path(r"^api/join/test-age-posts/$", age_posts))
 urlpatterns.append(re_path(r"^test-inbox/$", inbox))
 
 

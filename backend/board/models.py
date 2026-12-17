@@ -65,6 +65,13 @@ class Comment(models.Model):
         ]
 
 
+class CommentCharge(models.Model):
+    """Keep usage independent of later task and membership deletion."""
+    author = models.ForeignKey("auth.User", on_delete=models.CASCADE)
+    at = models.DateTimeField()
+    deliveries = models.PositiveSmallIntegerField()
+
+
 class Notification(models.Model):
     comment = models.ForeignKey(Comment, on_delete=models.CASCADE)
     recipient = models.ForeignKey("Membership", on_delete=models.CASCADE)

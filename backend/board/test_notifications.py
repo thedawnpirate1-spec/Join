@@ -1,11 +1,14 @@
+from datetime import timedelta
 from unittest.mock import patch
+
+from django.utils.timezone import now
 from uuid import uuid4
 
 from django.contrib.auth.models import User
 from django.test import Client, TestCase
 from rest_framework.exceptions import NotAuthenticated
 
-from .models import Board, Comment, Membership, Notification, Project, Task, Team
+from .models import Board, Comment, CommentCharge, Membership, Notification, Project, Task, Team
 from .workspaces import board_key
 
 
@@ -29,6 +32,79 @@ class NotificationTests(TestCase):
     def post(self):
         return self.client.post(f"/api/join/tasks/{self.task.pk}/comments/", self.payload,
                                 content_type="application/json", **self.headers)
+
+    def test_author_budget_replay_validation_and_other_boards(self):
+        first = self.post()
+        replay = self.payload.copy()
+        self.payload = {"text": "No request id"}
+        for _ in range(19):
+            self.assertEqual(self.post().status_code, 201)
+        self.assertEqual(self.post().status_code, 429)
+        self.payload = replay
+        retry = self.post()
+        self.assertEqual(retry.status_code, 200)
+        self.assertEqual(retry.json(), first.json())
+        self.assertEqual(self.client.get(f"/api/join/tasks/{self.task.pk}/comments/", **self.headers).status_code, 200)
+        self.assertEqual(CommentCharge.objects.filter(author=self.author).count(), 20)
+        self.payload["text"] = "Conflict"
+        self.assertEqual(self.post().status_code, 400)
+        self.payload = {"text": "New", "mention_ids": [self.reader.pk]}
+        self.assertEqual(self.tab.post(f"/api/join/tasks/{self.task.pk}/comments/", self.payload,
+                                       content_type="application/json", **self.headers).status_code, 403)
+        self.assertFalse(CommentCharge.objects.filter(author=self.user).exists())
+        self.reader.role = "member"
+        self.reader.save()
+        self.client.force_login(self.user)
+        self.assertEqual(self.post().status_code, 201)
+        self.client.force_login(self.author)
+        project = Project.objects.create(workspace=self.team.workspace, name="Client")
+        board = Board.objects.create(project=project, name="Planning")
+        self.task = Task.objects.create(workspace=board_key(board.pk), title="Other", priority="low")
+        self.headers["HTTP_X_JOIN_BOARD"] = str(board.pk)
+        response = self.post()
+        self.assertEqual(response.status_code, 429)
+        self.assertGreater(int(response["Retry-After"]), 0)
+        self.assertFalse(self.task.comments.exists())
+        self.assertEqual(Notification.objects.count(), 1)
+        board.archived = True
+        board.save()
+        self.assertEqual(self.post().status_code, 403)
+
+    def test_task_deletion_does_not_refund_and_revocation_blocks_replay(self):
+        self.assertEqual(self.post().status_code, 201)
+        self.owner.role = "viewer"
+        self.owner.save()
+        self.assertEqual(self.post().status_code, 403)
+        self.task.delete()
+        self.assertEqual(CommentCharge.objects.get().deliveries, 1)
+        self.author.delete()
+        self.assertFalse(CommentCharge.objects.exists())
+
+    def test_atomic_delivery_limit_and_exact_expiry(self):
+        members = [self.reader.pk] + [
+            Membership.objects.create(team=self.team, user=User.objects.create_user(f"user{i}")).pk
+            for i in range(99)
+        ]
+        start = now()
+        with patch("board.api.comment_time", return_value=start) as clock:
+            self.payload = {"text": "Full", "mention_ids": members}
+            for _ in range(2):
+                self.assertEqual(self.post().status_code, 201)
+            self.payload = {"text": "Plain"}
+            self.assertEqual(self.post().status_code, 201)
+            self.payload = {"text": "Wait", "mention_ids": [self.reader.pk, self.reader.pk, self.owner.pk]}
+            clock.return_value = start + timedelta(seconds=59.9)
+            response = self.post()
+            self.assertEqual(response.status_code, 429)
+            self.assertEqual(response["Retry-After"], "1")
+            self.assertEqual(Comment.objects.count(), 3)
+            self.assertEqual(Comment.mentions.through.objects.count(), 200)
+            self.assertEqual(Notification.objects.count(), 200)
+            self.assertEqual(CommentCharge.objects.count(), 3)
+            clock.return_value = start + timedelta(seconds=60)
+            self.assertEqual(self.post().status_code, 201)
+            self.assertEqual(CommentCharge.objects.get().deliveries, 1)
+            self.assertEqual(Notification.objects.count(), 201)
 
     def test_delivery_retry_and_recipient_only_reads(self):
         created = self.post()
@@ -110,6 +186,7 @@ class NotificationTests(TestCase):
         with patch.object(Notification.objects, "bulk_create", side_effect=RuntimeError("delivery")):
             with self.assertRaisesRegex(RuntimeError, "delivery"):
                 self.post()
+        self.assertFalse(CommentCharge.objects.exists())
         self.assertFalse(Comment.objects.exists())
         self.assertFalse(Comment.mentions.through.objects.exists())
         self.assertFalse(Notification.objects.exists())
@@ -151,9 +228,11 @@ class NotificationTests(TestCase):
     def test_other_mentions_are_unaffected_and_pages_do_not_overlap(self):
         second = Membership.objects.create(team=self.team, user=User.objects.create_user("second"))
         self.payload["mention_ids"].append(second.pk)
-        for _ in range(21):
+        start = now()
+        for i in range(21):
             self.payload["request_id"] = str(uuid4())
-            self.assertEqual(self.post().status_code, 201)
+            with patch("board.api.comment_time", return_value=start + timedelta(seconds=4 * i)):
+                self.assertEqual(self.post().status_code, 201)
         page = self.tab.get(self.inbox).json()
         self.assertEqual(page["unread"], 21)
         self.assertEqual(len(page["results"]), 20)

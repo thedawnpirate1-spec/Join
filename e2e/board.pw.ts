@@ -692,6 +692,13 @@ test('mention inbox syncs tabs and opens the project task on mobile and desktop'
   // Populate a complete older page before either mention.
   const history = page.getByRole('dialog');
   for (let i = 1; i <= 30; i++) {
+    if (i === 21) {
+      const csrf = (await page.context().cookies()).find((cookie) => cookie.name === 'join_csrf');
+      const aged = await page.request.post('/api/join/test-age-posts/', {
+        headers: { 'X-CSRFToken': csrf!.value },
+      });
+      expect(await aged.json()).toEqual({ aged: 20 });
+    }
     await history.getByLabel('Add a comment').fill('Earlier ' + i);
     await button(page, 'Post comment').click();
     await expect(history.getByText('Earlier ' + i, { exact: true })).toHaveCount(1);

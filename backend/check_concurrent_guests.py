@@ -64,7 +64,7 @@ def check_comment_race(team_id, board_id, task, users):
     """Post to one upgraded project task from two independent sessions."""
     barrier = Barrier(2, timeout=10)
 
-    def post(user, extra=None):
+    def post(user, extra=None, last_slot=False):
         try:
             client = Client()
             client.force_login(user)
@@ -74,6 +74,10 @@ def check_comment_race(team_id, board_id, task, users):
                 content_type="application/json", HTTP_X_JOIN_TEAM=str(team_id),
                 HTTP_X_JOIN_BOARD=str(board_id),
             )
+            if last_slot:
+                if response.status_code == 429 and int(response["Retry-After"]) <= 0:
+                    raise AssertionError("Missing retry delay")
+                return response.status_code
             if response.status_code not in ((200, 201) if extra else (201,)):
                 raise AssertionError(f"Comment failed: {response.status_code}")
             return response.json()["id"]
@@ -99,6 +103,22 @@ def check_comment_race(team_id, board_id, task, users):
         raise AssertionError("Simultaneous retries must return the same new comment")
     Notification.objects.get(comment_id=first, recipient=target)
     print("Two concurrent retries produced one comment and one delivery.")
+
+    from board.models import CommentCharge
+    from board.comment_limits import POST_LIMIT
+    writer = users[0]
+    charges = CommentCharge.objects.filter(author=writer)
+    if charges.count() != 2:
+        raise AssertionError("Concurrent retries consumed extra capacity")
+    CommentCharge.objects.bulk_create([
+        CommentCharge(author=writer, at=timezone.now(), deliveries=0)
+        for _ in range(POST_LIMIT - 3)
+    ])
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(lambda user: post(user, last_slot=True), [writer] * 2))
+    if sorted(results) != [201, 429] or charges.count() != POST_LIMIT or task.comments.count() != 4:
+        raise AssertionError("Two simultaneous posts must compete for one final slot")
+    print("Exactly one writer obtained the final comment slot.")
 
 
 def check_inbox_snapshot(user):

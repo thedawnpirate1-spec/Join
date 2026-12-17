@@ -4,10 +4,13 @@ from django.db import transaction
 from django.db.models import Prefetch, prefetch_related_objects
 from rest_framework import serializers, viewsets
 from rest_framework.decorators import action
-from rest_framework.exceptions import APIException, PermissionDenied
+from rest_framework.exceptions import APIException, PermissionDenied, Throttled
 from rest_framework.response import Response
 
-from .models import Comment, Contact, Membership, Notification, Task, TaskActivity, Subtask
+from django.utils.timezone import now as comment_time
+
+from .comment_limits import MENTION_LIMIT, WINDOW, retry_seconds
+from .models import Comment, CommentCharge, Contact, Membership, Notification, Task, TaskActivity, Subtask
 from .workspaces import current_board
 
 
@@ -108,7 +111,7 @@ class CommentSerializer(serializers.ModelSerializer):
     author = serializers.SerializerMethodField()
     mentions = serializers.SerializerMethodField()
     request_id = serializers.UUIDField(write_only=True, required=False)
-    mention_ids = serializers.ListField(source="mentions", required=False, write_only=True, max_length=100)
+    mention_ids = serializers.ListField(source="mentions", required=False, write_only=True, max_length=MENTION_LIMIT)
 
     def validate_mention_ids(self, ids):
         if any(type(pk) is not int or not 1 <= pk < 2**63 for pk in ids):
@@ -151,6 +154,14 @@ def deliver_comment(form, task, user):
             if previous.text != data["text"] or ids != {member.pk for member in recipients}:
                 raise serializers.ValidationError("Request ID already used for a different comment.")
             return previous, 200
+    # BoardView holds the SQLite IMMEDIATE transaction through notification delivery.
+    now = comment_time()
+    charges = CommentCharge.objects.filter(author=user)
+    charges.filter(at__lte=now - WINDOW).delete()
+    wait = retry_seconds(charges.values_list("at", "deliveries"), len(recipients), now)
+    if wait:
+        raise Throttled(wait=wait)
+    CommentCharge.objects.create(author=user, at=now, deliveries=len(recipients))
     comment = form.save(task=task, author=user)
     Notification.objects.bulk_create([
         Notification(comment=comment, recipient=member) for member in recipients

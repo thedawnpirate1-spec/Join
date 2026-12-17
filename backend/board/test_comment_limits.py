@@ -12,6 +12,11 @@ class CommentLimitTests(SimpleTestCase):
         events = [(self.now - timedelta(seconds=age), count) for age, count in history]
         return retry_seconds(events, recipients, self.now)
 
+    def test_reject_invalid_recipient_counts(self):
+        for count in (-1, 101):
+            with self.assertRaises(ValueError):
+                self.wait([], count)
+
     def test_twentieth_post_fits_and_oldest_slot_expires_exactly_at_sixty(self):
         recent = [(1, 0)] * 19
         self.assertEqual(self.wait(recent), 0)
