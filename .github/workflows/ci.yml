@@ -2,7 +2,7 @@ name: Join CI Pipeline
 
 on:
   push:
-    branches: [main, master, feature/sprint-6-collaboration]
+    branches: [main, master, feature/sprint-6-collaboration, feature/sprint-7-reliability]
   pull_request:
     branches: [main, master]
 
@@ -27,9 +27,14 @@ jobs:
         run: npm ci
 
       - name: Check code formatting
+        shell: bash
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
+          # A new sprint branch has no previous tip. Check the entire sprint on creation.
+          if [[ "$BASE" == 0000000000000000000000000000000000000000 && "$GITHUB_REF" == refs/heads/feature/sprint-7-reliability ]]; then
+            BASE=7634b06e203a6f6d0b5bf0e36334979c43506f62
+          fi
           git diff --name-only --diff-filter=ACMR -z "$BASE" HEAD |
             xargs -0 -r npx prettier --check --ignore-unknown
 
