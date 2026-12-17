@@ -3,6 +3,7 @@ from uuid import uuid4
 
 from django.contrib.auth.models import User
 from django.test import Client, TestCase
+from rest_framework.exceptions import NotAuthenticated
 
 from .models import Board, Comment, Membership, Notification, Project, Task, Team
 from .workspaces import board_key
@@ -59,6 +60,37 @@ class NotificationTests(TestCase):
         self.payload["text"] = "Ready"
         self.assertEqual(self.post().status_code, 200)
         self.assertEqual(other.get(self.inbox).json()["unread"], 0)
+
+    def test_active_guest_cannot_list_or_acknowledge_member_notifications(self):
+        self.assertEqual(self.post().status_code, 201)
+        item = Notification.objects.get(recipient=self.reader, read=False)
+        url = f"{self.inbox}{item.pk}/read/"
+        tab = Client(enforce_csrf_checks=True)
+
+        def post_with_csrf(path):
+            return tab.post(path, HTTP_X_CSRFTOKEN=tab.cookies["join_csrf"].value)
+
+        tab.get("/api/join/auth/session/")
+        self.assertEqual(post_with_csrf("/api/join/auth/guest/").status_code, 200)
+        self.assertEqual(tab.get("/api/join/auth/session/").json(), {"name": "Guest", "member": False})
+        self.assertEqual(tab.get("/api/join/tasks/").status_code, 200)
+
+        for response in (tab.get(self.inbox), post_with_csrf(url)):
+            with self.subTest(method=response.request["REQUEST_METHOD"]):
+                self.assertEqual(response.status_code, 403)
+                self.assertEqual(response.json(), {"detail": str(NotAuthenticated.default_detail)})
+        item.refresh_from_db()
+        self.assertFalse(item.read)
+
+        tab.force_login(self.user)
+        tab.get("/api/join/auth/session/")
+        page = tab.get(self.inbox).json()
+        self.assertEqual(page["unread"], 1)
+        self.assertEqual(page["results"][0]["id"], item.pk)
+        self.assertEqual(post_with_csrf(url).status_code, 200)
+        item.refresh_from_db()
+        self.assertTrue(item.read)
+        self.assertEqual(tab.get(self.inbox).json()["unread"], 0)
 
     def test_mark_read_requires_csrf(self):
         self.assertEqual(self.post().status_code, 201)
