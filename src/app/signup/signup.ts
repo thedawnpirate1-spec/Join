@@ -120,7 +120,9 @@ export class Signup {
 
   /** Validates that the privacy policy has been accepted, setting `privacyError` otherwise. */
   private validatePrivacyAcceptance(): void {
-    this.privacyError.set(this.acceptedPrivacy ? '' : 'Please accept the privacy policy.');
+    this.privacyError.set(
+      this.acceptedPrivacy ? '' : 'Please confirm that you have read the privacy policy.',
+    );
   }
 
   /** Basic "local@domain.tld" shape check used by signup email validation. */

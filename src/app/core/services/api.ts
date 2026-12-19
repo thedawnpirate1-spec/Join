@@ -39,6 +39,7 @@ export async function api(
     throw Object.assign(new Error(error.detail ?? 'Join API request failed'), {
       status: response.status,
       retryAfter: response.status === 429 ? Number(response.headers.get('Retry-After')) : undefined,
+      body: error,
     });
   }
   const content = await response.text();

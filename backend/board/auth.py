@@ -1,7 +1,9 @@
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.models import User
+from django.contrib.sessions.models import Session
 from django.db import transaction
 from django.middleware.csrf import get_token
+from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_protect
 from rest_framework import serializers
@@ -12,7 +14,8 @@ from rest_framework.views import APIView
 
 from .links import redeem, request_link, signup
 from .demo import refresh_guest_board
-from .models import Invitation, Team
+from .retention import purge_expired_occasionally
+from .models import Contact, Invitation, Team
 from .teams import leave_shared, successor_for
 from .workspaces import current_workspace, delete_workspace, personal_key
 
@@ -48,6 +51,7 @@ class SessionView(APIView):
         if operation in ("reset", "verify"):
             return redeem(data, operation)
         if operation == "signup":
+            purge_expired_occasionally()
             return signup(data)
         if operation in ("profile", "delete"):
             return manage_account(request, operation)
@@ -67,6 +71,7 @@ class SessionView(APIView):
             if user is None:
                 raise AuthenticationFailed("Invalid credentials")
             login(request, user)
+            purge_expired_occasionally()
             name, workspace = user.first_name, personal_key(user)
         else:
             raise NotFound()
@@ -106,8 +111,19 @@ def manage_account(request, operation):
     for team in teams:
         leave_shared(team, user)
     Invitation.objects.filter(email=user.email.lower()).delete()
+    # Sprint 1 listed every member in a shared directory; remove that legacy entry too.
+    Contact.objects.filter(workspace="members", email__iexact=user.email).delete()
+    end_sessions(user)
     workspace = personal_key(user)
     delete_workspace(workspace)
     user.delete()
     logout(request)
+    get_token(request)
     return Response(status=204)
+
+
+def end_sessions(user):
+    """Sign the deleted account out on every other device as well."""
+    user_id = str(user.pk)
+    live = Session.objects.filter(expire_date__gt=timezone.now())
+    Session.objects.filter(pk__in=[s.pk for s in live if s.get_decoded().get("_auth_user_id") == user_id]).delete()

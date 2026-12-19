@@ -1,3 +1,4 @@
+import re
 from unittest.mock import patch
 
 from django.contrib.auth.models import User
@@ -42,7 +43,7 @@ class Teams(TestCase):
     def invite(self):
         result = self.post(self.team + "/invite/", email=self.other.email.upper())
         self.assertEqual(result.status_code, 201)
-        return mail.outbox[-1].body.split("#")[-1].strip()
+        return re.search(r"#(\S+)", mail.outbox[-1].body).group(1)
 
     def test_invite(self):
         first = self.invite()
@@ -61,7 +62,7 @@ class Teams(TestCase):
 
     def test_failed_resend_preserves_previous_link(self):
         token = self.invite()
-        with patch("board.teams.send_mail", side_effect=OSError("Mail unavailable")):
+        with patch("board.teams.send_account_mail", side_effect=OSError("Mail unavailable")):
             response = self.post(self.team + "/invite/", email=self.other.email)
             self.assertEqual(response.status_code, 503)
         self.client.force_login(self.other)
@@ -74,7 +75,7 @@ class Teams(TestCase):
             self.post(self.team + "/revoke/", email=self.other.email)
             return 1
 
-        with patch("board.teams.send_mail", side_effect=revoke):
+        with patch("board.teams.send_account_mail", side_effect=revoke):
             response = self.post(self.team + "/invite/", email=self.other.email)
             self.assertEqual(response.status_code, 409)
         self.assertEqual(self.client.get(self.url).json()[0]["pending"], [])
@@ -269,7 +270,7 @@ class Teams(TestCase):
             admin.save()
             return 1
 
-        with patch("board.teams.send_mail", side_effect=demote):
+        with patch("board.teams.send_account_mail", side_effect=demote):
             self.assertEqual(self.post(self.team + "/invite/", email="new@example.com").status_code, 409)
         self.client.force_login(self.owner)
         self.assertEqual(self.client.get(self.url).json()[0]["pending"], [])

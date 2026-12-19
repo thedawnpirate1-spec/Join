@@ -57,20 +57,23 @@ export class Account {
         await this.router.navigateByUrl('/login', { replaceUrl: true });
       }
     } catch (error) {
+      const passwordProblem = (error as { body?: { password?: string[] } }).body?.password?.[0];
       this.message.set(
-        (error as { status?: number }).status === 429
-          ? 'Too many attempts. Try again later.'
-          : (error as { status?: number }).status === 409
-            ? 'In Workspaces, delete solo teams and transfer ownership if only viewers would remain.'
-            : action === 'delete'
-              ? 'Check your password and type DELETE to confirm.'
-              : action === 'profile'
-                ? 'Could not save your name. Please try again.'
-                : action === 'forgot'
-                  ? 'Check your email address and try again.'
-                  : (error as { status?: number }).status === 400
-                    ? 'Invalid or expired link. Request a new one.'
-                    : 'Connection failed. Please try again.',
+        passwordProblem
+          ? passwordProblem
+          : (error as { status?: number }).status === 429
+            ? 'Too many attempts. Try again later.'
+            : (error as { status?: number }).status === 409
+              ? 'In Workspaces, delete solo teams and transfer ownership if only viewers would remain.'
+              : action === 'delete'
+                ? 'Check your password and type DELETE to confirm.'
+                : action === 'profile'
+                  ? 'Could not save your name. Please try again.'
+                  : action === 'forgot'
+                    ? 'Check your email address and try again.'
+                    : (error as { status?: number }).status === 400
+                      ? 'Invalid or expired link. Request a new one.'
+                      : 'Connection failed. Please try again.',
       );
     } finally {
       this.busy.set(false);

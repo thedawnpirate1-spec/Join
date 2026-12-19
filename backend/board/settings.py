@@ -38,6 +38,16 @@ CSRF_TRUSTED_ORIGINS = [origin for origin in os.getenv("JOIN_HTTPS_ORIGINS", "")
 PASSWORD_RESET_TIMEOUT = 3600
 JOIN_PUBLIC_URL = os.getenv("JOIN_PUBLIC_URL", "http://localhost:4200/join" if DEBUG else "https://leonlammerich.com/join").rstrip("/")
 DEFAULT_FROM_EMAIL = os.getenv("JOIN_FROM_EMAIL", "noreply@leonlammerich.com")
+JOIN_REPLY_TO = os.getenv("JOIN_REPLY_TO", "kontakt@leonlammerich.com")
+JOIN_CONTROLLER = "Leon Lammerich"
+JOIN_PRIVACY_URL = "https://leonlammerich.com/datenschutz"
+AUTH_PASSWORD_VALIDATORS = [
+    {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
+    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator", "OPTIONS": {"min_length": 10}},
+    {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
+    {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
+]
+SECURE_REFERRER_POLICY = "strict-origin-when-cross-origin"
 EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend" if DEBUG else "django.core.mail.backends.smtp.EmailBackend"
 EMAIL_HOST = os.getenv("JOIN_SMTP_HOST", "localhost")
 EMAIL_PORT = int(os.getenv("JOIN_SMTP_PORT", "587"))

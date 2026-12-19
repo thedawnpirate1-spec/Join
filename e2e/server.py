@@ -1,4 +1,5 @@
 """Run the built Angular app and Django API on an isolated loopback origin."""
+import re
 import os
 import sys
 from tempfile import TemporaryDirectory
@@ -32,7 +33,7 @@ from board.urls import urlpatterns
 def inbox(request):
     for message in reversed(getattr(mail, "outbox", [])):
         if message.to == [request.GET.get("email")]:
-            return JsonResponse({"url": message.body.split()[-1]})
+            return JsonResponse({"url": re.search(r"https?://\S+#\S+", message.body).group()})
     return JsonResponse({}, status=404)
 
 

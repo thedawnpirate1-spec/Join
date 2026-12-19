@@ -1,3 +1,4 @@
+import re
 from django.contrib.auth.models import User
 from django.core import mail
 from django.core.cache import cache
@@ -13,7 +14,7 @@ class AccountLinks(TestCase):
         return self.client.post(f"/api/join/auth/{action}/", data, content_type="application/json")
 
     def link(self, route):
-        url = mail.outbox[-1].body.split()[-1]
+        url = re.search(r"https?://\S+#\S+", mail.outbox[-1].body).group()
         self.assertIn(f"/join/{route}#", url)
         uid, token = url.split("#")[1].split("/")
         return dict(uid=uid, token=token, password="new-password")
@@ -55,3 +56,19 @@ class AccountLinks(TestCase):
         signup()
         self.assertEqual(len(mail.outbox), 2)
         self.assertTrue(self.client.login(username=self.email, password=current["password"]))
+
+    def test_weak_password_is_rejected_on_the_password_field(self):
+        self.assertEqual(self.post("signup", name="Dev", email=self.email).status_code, 202)
+        link = self.link("verify")
+        for weak in ("password123", "1234567890123", "reader@example.com"):
+            response = self.post("verify", **{**link, "password": weak})
+            self.assertEqual(response.status_code, 400)
+            self.assertIn("password", response.json())
+        self.assertEqual(self.post("verify", **{**link, "password": "orange-bicycle-42"}).status_code, 204)
+
+    def test_mail_names_controller_and_reply_address(self):
+        self.post("signup", name="Dev", email=self.email)
+        message = mail.outbox[-1]
+        self.assertIn("Join is operated by", message.body)
+        self.assertIn("https://leonlammerich.com/datenschutz", message.body)
+        self.assertEqual(message.reply_to, ["kontakt@leonlammerich.com"])

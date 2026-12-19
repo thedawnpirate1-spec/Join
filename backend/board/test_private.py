@@ -88,3 +88,22 @@ class PrivateBoards(TestCase):
         post("guest")
         self.assertEqual(post("profile", name="Someone").status_code, 403)
         self.assertEqual(post("delete", confirmation="DELETE", password="wrong").status_code, 403)
+
+
+class AccountDeletionCleanup(TestCase):
+    """Deleting an account removes its legacy directory entry and signs out other devices."""
+
+    def test_legacy_directory_entry_and_other_sessions_are_removed(self):
+        user = User.objects.create_user("c@example.com", email="c@example.com", first_name="Cara",
+                                        password="current-password")
+        Contact.objects.create(workspace="members", first_name="Cara", email="C@example.com")
+        Contact.objects.create(workspace="members", first_name="Dan", email="d@example.com")
+        other_device = self.client_class()
+        other_device.force_login(user)
+        self.client.force_login(user)
+        response = self.client.post("/api/join/auth/delete/", {"password": "current-password", "confirmation": "DELETE"},
+                                    content_type="application/json")
+        self.assertEqual(response.status_code, 204)
+        self.assertFalse(Contact.objects.filter(workspace="members", email__iexact="c@example.com").exists())
+        self.assertTrue(Contact.objects.filter(workspace="members", email="d@example.com").exists())
+        self.assertEqual(other_device.get("/api/join/tasks/").status_code, 403)

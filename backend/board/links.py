@@ -4,9 +4,11 @@ import logging
 
 from django.conf import settings
 from django.contrib.auth.models import User
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError
 from django.contrib.auth.tokens import PasswordResetTokenGenerator, default_token_generator
 from django.core.cache import cache
-from django.core.mail import send_mail
+from django.core.mail import EmailMessage
 from django.db import transaction
 from rest_framework import serializers
 from rest_framework.response import Response
@@ -31,8 +33,8 @@ def deliver(user, route, generator, subject):
     token = generator.make_token(user)
     link = f"{settings.JOIN_PUBLIC_URL}/{route}#{user.pk}/{token}"
     try:
-        send_mail(subject, f"Open this link within an hour to continue. Ignore this email if you did not request it.\n\n{link}",
-                  settings.DEFAULT_FROM_EMAIL, [user.email])
+        send_account_mail(subject, f"Open this link within an hour to continue. Ignore this email if you did not request it.\n\n{link}",
+                          user.email)
     except Exception:
         # Keep the public response identical. Never log the link or address.
         logging.getLogger(__name__).error("Join account mail delivery failed for %s", route)
@@ -98,6 +100,17 @@ def redeem(data, operation):
             return Response({"detail": "Invalid or expired link"}, status=400)
         user.username = user.email
         user.is_active = True
+    try:
+        validate_password(values["password"], user=user)
+    except ValidationError as error:
+        return Response({"password": error.messages}, status=400)
     user.set_password(values["password"])
     user.save(update_fields=["password", "username", "is_active"])
     return Response(status=204)
+
+def send_account_mail(subject, body, recipient):
+    """Every Join mail names the controller and links the privacy policy (Art. 13/14 GDPR)."""
+    footer = (f"\n\n--\nJoin is operated by {settings.JOIN_CONTROLLER}. Contact: {settings.JOIN_REPLY_TO}\n"
+              f"Privacy policy: {settings.JOIN_PRIVACY_URL}")
+    return EmailMessage(subject, body + footer, settings.DEFAULT_FROM_EMAIL, [recipient],
+                        reply_to=[settings.JOIN_REPLY_TO]).send()
