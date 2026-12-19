@@ -57,6 +57,10 @@ Implement and unit-test the policy in isolation. Connect it to the local request
 - [ ] Track Chromium emulation, physical iOS, physical Android and screen-reader checks separately. If hardware or assistive technology is unavailable, mark the check unverified and carry it to the next device session before release.
 - [ ] Rehearsing a staging restore, measuring representative load and verifying real mail remain separate pre-release work. Keep PR #2 in draft and master unchanged. No deployment, merge, production data changes or real mail.
 
+## Owner release decision (19 Dec)
+
+The owner decided to release this sprint on 19 December instead of 23 December. Items 1–3 landed in 67a9b22, 62d7881, 6cdbf06 and c091b09. Physical iOS, physical Android and screen-reader checks remain unverified and carry over to the next device session. The release adds privacy and hosting work: password validators, account mail footer with controller and privacy link, removal of the legacy directory entry and other sessions on account deletion, purging of expired invitations, unconfirmed sign-ups and sessions, server mail settings and a locked migration with a verified backup. A maintenance window, a real verification mail and the owner's go-ahead replace the "no deployment, merge or real mail" boundary for this release only.
+
 ## Review checklist for every push
 
 1. Confirm the remote base and inspect one local commit including new files. Reproduce the problem or state the expected behavior and add a focused test.

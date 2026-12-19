@@ -31,3 +31,30 @@ class Retention(TestCase):
         self.assertEqual(User.objects.filter(pk__in=[fresh.pk, member.pk]).count(), 2)
         self.assertFalse(Session.objects.filter(pk=expired.session_key).exists())
         self.assertTrue(Session.objects.filter(pk=live.session_key).exists())
+
+
+class RetentionFailure(TestCase):
+    def test_purge_failure_does_not_break_login(self):
+        from unittest.mock import patch
+        from django.core.cache import cache
+        cache.clear()
+        User.objects.create_user("p@example.com", email="p@example.com", password="orange-bicycle-42")
+        with patch("board.retention.purge_expired", side_effect=RuntimeError("locked")), self.assertLogs("board.retention"):
+            response = self.client.post("/api/join/auth/login/", {"email": "p@example.com", "password": "orange-bicycle-42"},
+                                        content_type="application/json")
+        self.assertEqual(response.status_code, 200)
+
+
+class RetentionDatabaseFailure(TestCase):
+    def test_sqlite_error_rolls_back_only_the_purge(self):
+        from unittest.mock import patch
+        from django.db import OperationalError
+        from django.core.cache import cache
+        cache.clear()
+        with patch("board.retention.Session.objects.filter", side_effect=OperationalError("database is locked")), \
+                self.assertLogs("board.retention"):
+            from .retention import purge_expired_occasionally
+            purge_expired_occasionally()
+        self.assertEqual(User.objects.count(), 0)
+        User.objects.create_user("q@example.com")
+        self.assertEqual(User.objects.count(), 1)
